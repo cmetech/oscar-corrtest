@@ -36,9 +36,12 @@ type trapLoadPreflight struct {
 	ResolvedObserved  bool   `json:"resolvedObserved"`
 }
 type trapLoadReport struct {
-	Fixture    *snmpload.FixtureEvidence `json:"fixture,omitempty"`
-	HotSamples []hotSample               `json:"hotSamples,omitempty"`
-	Primed     []snmpload.Observation    `json:"primed,omitempty"`
+	ReceiptSamples            []snmpload.ReceiptSample  `json:"receiptSamples,omitempty"`
+	ReceiptHoldEndedAt        time.Time                 `json:"receiptHoldEndedAt,omitempty"`
+	MeasuredReceiptsPerSecond float64                   `json:"measuredReceiptsPerSecond"`
+	Fixture                   *snmpload.FixtureEvidence `json:"fixture,omitempty"`
+	HotSamples                []hotSample               `json:"hotSamples,omitempty"`
+	Primed                    []snmpload.Observation    `json:"primed,omitempty"`
 
 	Preflight              []trapLoadPreflight `json:"preflight"`
 	PlannedOffer           int                 `json:"plannedOffer"`
@@ -290,7 +293,7 @@ func (r *Runtime) executeTrapLoad(ctx context.Context, run domain.Run, client *o
 	var pinned []snmpload.Observation
 	if !failed && o.Workload == "hot-repeats" {
 		report.Coverage["fixture"] = "OPERATOR_ATTESTED_NOT_INDEPENDENT_SQL_AUDIT"
-		report.Coverage["repeatReceipt"] = "OCCURRENCE_PROGRESS_ONLY_NOT_EXACT_DELIVERY_REPLAY"
+		report.Coverage["repeatReceipt"] = "OPERATOR_RECEIPT_WINDOWS_NOT_EXACT_DELIVERY_REPLAY"
 		report.Coverage["lockMetrics"] = "EXTERNAL_EVIDENCE_REQUIRED"
 		for i := range plan.Episodes {
 			ok, err := send(ctx, i+len(preflight), "problem", "prime", time.Time{})
@@ -314,9 +317,16 @@ func (r *Runtime) executeTrapLoad(ctx context.Context, run domain.Run, client *o
 				return err
 			}
 			manifest := snmpload.FixtureManifest{RunID: run.ID, TargetHost: targetURL.Hostname()}
-			for i := 0; i < o.HotKeys; i++ {
-				manifest.Rows = append(manifest.Rows, snmpload.FixtureRow{HistoryID: pinned[i].HistoryID, Fingerprint: pinned[i].Fingerprint, Token: plan.Episodes[i].Token, AlertName: plan.Episodes[i].AlertName, AlertKey: plan.Episodes[i].AlertKey})
+			for i := range pinned {
+				row := snmpload.FixtureRow{HistoryID: pinned[i].HistoryID, Fingerprint: pinned[i].Fingerprint, Token: plan.Episodes[i].Token, AlertName: plan.Episodes[i].AlertName, AlertKey: plan.Episodes[i].AlertKey}
+				if i < o.HotKeys {
+					manifest.Rows = append(manifest.Rows, row)
+				} else {
+					manifest.Controls = append(manifest.Controls, row)
+				}
 			}
+			r.prepareReceiptFeed(manifest, event)
+			defer func() { r.activeMu.Lock(); delete(r.receiptFeeds, run.ID); r.activeMu.Unlock() }()
 			proof, err := r.awaitHotFixture(ctx, manifest, event)
 			var storageError *hotStorageError
 			if errors.As(err, &storageError) {
@@ -349,7 +359,13 @@ func (r *Runtime) executeTrapLoad(ctx context.Context, run domain.Run, client *o
 	var monitor <-chan hotMonitorResult
 	var monitorStorageError error
 	if !failed && o.Workload == "hot-repeats" {
-		monitor = monitorHot(holdCtx, client, plan.Episodes, start, pinned, time.Duration(max(120, 3*max(o.HotKeys, 100)/o.Rate))*time.Second, event, stopHold)
+		report.OfferStartedAt = time.Now().UTC()
+		if err := r.startReceiptFeed(run.ID, report.OfferStartedAt); err != nil {
+			failed = true
+			report.Outcome = err.Error()
+		} else {
+			monitor = monitorHot(holdCtx, client, plan.Episodes, start, pinned, func(now time.Time) error { return r.checkReceiptFeed(run.ID, now) }, event, stopHold)
+		}
 	}
 	stopMonitor := func() {
 		if monitor == nil {
@@ -359,6 +375,17 @@ func (r *Runtime) executeTrapLoad(ctx context.Context, run domain.Run, client *o
 		result := <-monitor
 		monitor = nil
 		report.HotSamples = result.samples
+		var receiptErr error
+		report.ReceiptHoldEndedAt = time.Now().UTC()
+		report.ReceiptSamples, report.MeasuredReceiptsPerSecond, receiptErr = r.finishReceiptFeed(run.ID, report.ReceiptHoldEndedAt)
+		if receiptErr != nil {
+			failed = true
+			report.Outcome = receiptErr.Error()
+			var storageError *hotStorageError
+			if errors.As(receiptErr, &storageError) {
+				monitorStorageError = receiptErr
+			}
+		}
 		if result.fatal {
 			monitorStorageError = result.err
 		}
@@ -372,9 +399,14 @@ func (r *Runtime) executeTrapLoad(ctx context.Context, run domain.Run, client *o
 		return err
 	}
 	if !failed {
-		report.OfferStartedAt = time.Now().UTC()
+		if report.OfferStartedAt.IsZero() {
+			report.OfferStartedAt = time.Now().UTC()
+		}
 		for index, p := range plan.Packets {
 			if index == plan.OfferPackets {
+				if o.Workload == "hot-repeats" {
+					waitTrapUntil(holdCtx, report.OfferStartedAt.Add(time.Duration(o.Duration)*time.Second))
+				}
 				stopMonitor()
 				if monitorStorageError != nil {
 					return monitorStorageError
@@ -499,14 +531,6 @@ func (r *Runtime) executeTrapLoad(ctx context.Context, run domain.Run, client *o
 		if len(report.HotSamples) < 2 || snmpload.PinHistory(pinned, final, "resolved") != nil {
 			verdict = domain.VerdictInconclusive
 			report.Outcome = "seeded History population changed before final reconciliation"
-		} else {
-			last := report.HotSamples[len(report.HotSamples)-1].Observations
-			for i, v := range final {
-				if v.NativeFingerprint == "" || v.OccurrenceCount <= pinned[i].OccurrenceCount || last[i].OccurrenceCount <= pinned[i].OccurrenceCount {
-					verdict = domain.VerdictInconclusive
-					report.Outcome = "repeat/control occurrence progress or stable native identity not proved"
-				}
-			}
 		}
 	}
 	encoded, err := json.Marshal(report)

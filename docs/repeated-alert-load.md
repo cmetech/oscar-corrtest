@@ -28,18 +28,52 @@ This exercises stable mapped SNMP identities with many accumulated ordinary rece
    Default: 55,000 synthetic ordinary receipts per hot row, another 55,000 on a synthetic resolved predecessor with the same fingerprint, plus 2,000,000 NULL-history background receipts. `--background 0` supports a smaller smoke fixture; use the default for the aged-global-database comparison. `--per-history` permits 55,000–100,000 and `--background` permits 0–5,000,000. Each insert batch contains at most 1,000 rows. Synthetic receipts use deterministic UUID delivery IDs and a fixture-specific digest; reruns resume without duplicating those IDs. They do not increment History occurrence counts or claim to represent accepted alert deliveries. Existing History rows, schema, receipts and controls are not modified or deleted. One deterministic synthetic resolved History row is inserted per hot key, dated one day before the real firing and marked `resolution_source=corrtest_fixture`. It has no source labels or external effects. This puts aged closed history behind the incident’s latest-resolved lookup without suppressing newer firings. The helper requires trap_clear/manual mode.
 
    The helper uses OSCAR’s `utf8mb4_unicode_ci` collation for converted SQL literals, including on MySQL clients that default to `utf8mb4_0900_ai_ci`. The helper checks exact ID, fingerprint, alert name/key, firing state and ordinary ownership before and after seeding. It checks live managed links, archived managed receipts and the OSC-408 ownership marker when available. Explicit target and writer confirmations are operator attestations, not automatic host isolation or writer fencing. Keep writers stopped until the helper exits. A failed/interrupted seed may leave a partial fixture; retain the manifest and rerun it. Do not resume using partial output.
-6. Resume target writers. Paste the completed JSON into **Fixture script JSON output**, confirm writers are running, and select **Resume repeated-alert traffic**. Wrong-run, wrong-target, missing/extra/duplicate History IDs and receipt counts below 55,000 are refused. Resume is single-use. The service records operator evidence but has no database credentials and does not independently verify the SQL counts.
+6. Resume target writers and wait for readiness. Configure and record a native route restricted to this run, with short group/repeat intervals, then start the read-only sampler described below. Keep it running through the hold. A fresh sample is required before resume. Paste the completed JSON into **Fixture script JSON output**, confirm writers are running, and select **Resume repeated-alert traffic**. Wrong-run, wrong-target, missing/extra/duplicate History IDs and receipt counts below 55,000 are refused. Resume is single-use. The service records operator evidence but has no database credentials and does not independently verify the SQL counts.
 7. CorrTest re-reads every primed hot/control History row before offering traffic. A changed History ID, fingerprint, native `am_fingerprint`, or firing state prevents the offer. This avoids passing against newly created, unaged rows after restart.
 
 ## Offer, observations and cleanup
 
 The entire hold reuses the same compiled varbinds and keys. Send sequence/timing stays in CorrTest's ledger; it is not added to native identity labels. Both hot and control pools receive repeated firings. Each packet consumes the existing global rate budget; no catch-up bursts or concurrent subprocess sends are introduced. The test creates downstream concurrency through the target's normal workers. It does not claim a simultaneous client burst.
 
-A separate observer samples exact owned History approximately every ten seconds with a ten-second read budget. It records observed occurrence counts, History IDs, native fingerprints and API read duration. These are observation samples, not per-event end-to-end latency or transaction timing. Missing/drifting/resolved rows or failed observation stop new traffic. A key with no count progress for `max(120, 3 × max(hotKeys, 100) / rate)` seconds also stops the offer. This bound allows several full rounds through the slower control pool. It is an explicit harness stop condition, not a production SLA.
+A separate observer samples exact owned History approximately every ten seconds with a ten-second read budget. It records observed occurrence counts, History IDs, native fingerprints and API read duration. These are observation samples, not per-event end-to-end latency or transaction timing. Missing/drifting/resolved rows or failed observation stop new traffic. Occurrence counts are informational: repeated deliveries of the same native fingerprint/startsAt deliberately do not increase them. Operator receipt telemetry supplies the write-progress check instead. Missing or stale receipt telemetry stops traffic.
 
-At the end, the normal paced clear/drain path runs. PASS requires the complete offer, exact stable owned resolved lifecycles, at least two progress samples, native identity evidence, and occurrence progress on every hot/control row during the hold and at final observation. Missing evidence stays INCONCLUSIVE; mapping/duplicate failures remain FAIL. Synthetic receipts cannot satisfy occurrence-progress checks. UDP local success is not receiver acknowledgement, so counts are not required to equal offered packet counts.
+At the end, the normal paced clear/drain path runs. PASS requires the complete offer, exact stable owned resolved lifecycles, at least two progress samples, native identity evidence, and completed ordinary receipt progress on every hot/control row in every complete 120-second observation window. Windows begin at the first sample whose collection interval starts after the hold starts, with a five-second margin for allowed clock lead; pre-hold increments cannot count. Each window compares samples whose collection intervals stay inside that window. Missing evidence stays INCONCLUSIVE; mapping/duplicate failures remain FAIL. Synthetic receipts and tail/cleanup deliveries cannot satisfy receipt-progress checks. Use at least 180 seconds for qualification; shorter holds may contain no complete window and remain INCONCLUSIVE. UDP local success is not receiver acknowledgement, so counts are not required to equal offered packet counts.
 
 Cancellation at the preparation barrier also enters scoped cleanup. Resume the target writers before cancellation if possible; otherwise clear attempts can remain ambiguous and cleanup stays UNKNOWN/DIRTY. A crash or persistence failure retains interrupted cleanup responsibility and is not automatically resumed. The preparation timeout does not authorize dropping seeded data. Reset the disposable installation using its normal lab procedure after exporting evidence; this helper has no delete mode.
+
+## Read-only receipt telemetry
+
+Native Alertmanager's default repeat interval can suppress unchanged alerts for hours. Repeated SNMP sends alone do not prove repeated database writes. Before the hold, use an operator-managed route matching only the exact run's `alert_key` tokens; retain its original configuration and restore it after cleanup. Record the effective receiver, grouping, group interval and repeat interval. For example, a five-second group/repeat interval exercises repeated callbacks while retaining stable native identities. Validate the route against the installed native version and prove new real receipts in a smoke before the long run. Do not shorten the global default route.
+
+The manifest includes ten control rows as well as hot rows. With writers running, inspect the collector plan:
+
+```sh
+python3 scripts/hot_receipt_sampler.py fixture.json \
+  --defaults-extra-file /private/path/qualification-mysql.cnf \
+  --expected-db-host VERIFIED_MYSQL_HOSTNAME \
+  --confirm-isolated-target TARGET_FROM_MANIFEST --explain
+```
+
+The collector uses the existing `created_at` index and a fixed recent lower bound, so it does not repeatedly count the aged receipt population. It excludes fixture digests and counts only completed ordinary receipts. Missing/nonfiring History rows are errors, not zero counts. Query timeout is ten seconds. Keep the query plan and collection duration as evidence.
+
+Start collection and submission before selecting Resume. Both helpers run under operator control; the CorrTest service receives no MySQL credential. When the database client and controller connection are on the same operator machine:
+
+```sh
+set -o pipefail
+python3 scripts/hot_receipt_sampler.py fixture.json \
+  --defaults-extra-file /private/path/qualification-mysql.cnf \
+  --expected-db-host VERIFIED_MYSQL_HOSTNAME \
+  --confirm-isolated-target TARGET_FROM_MANIFEST \
+  | tee receipt-samples.jsonl \
+  | python3 scripts/submit_receipt_samples.py \
+      --controller-url http://127.0.0.1:8788 --run-id RUN_ID
+```
+
+For separate hosts, run the sampler through the operator's SSH connection and forward its stdout through this same submission helper. Connect to the controller through a loopback SSH tunnel. Preserve stderr and enable pipeline failure reporting. The submitter obtains the existing run CSRF token and posts bounded forms to `/runs/RUN_ID/receipt-sample`; it stops on rejected evidence. End-of-hold rejection is expected after the runner closes its receipt feed, before sending clears.
+
+Samples arrive every ten seconds. The runner requires the exact run/target/hot/control population, increasing sequence and capture times, unchanged collection lower bound/database identity, stable estimated database boot time, nondecreasing counters and at most a 30-second gap. A collector restart cannot silently reset this sequence. The first in-hold sample anchors measurement; earlier increments are discarded. Every complete 120-second window must advance every row. One late burst cannot satisfy multiple windows.
+
+The report includes raw accepted samples, measured receipt throughput and the receipt hold end time. One receipt per row per window proves limited sustained progress, not production throughput or simultaneous same-row contention. Compare the measured rate with the intended profile and retain independent lock/transaction evidence. The 90/10 SNMP offer split need not produce the same receipt split because native grouping/repeat schedules also control callbacks.
 
 ## Before/after database and pipeline evidence
 

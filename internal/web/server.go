@@ -711,6 +711,34 @@ func buildHandler(info version.Info, data DataSource, tmpl *template.Template, s
 		}
 		render(w, tmpl, nonce, view)
 	})
+	mux.HandleFunc("POST /runs/{id}/receipt-sample", func(w http.ResponseWriter, r *http.Request) {
+		receiver, ok := data.(interface {
+			SubmitReceiptSample(context.Context, string, snmpload.ReceiptSample) error
+		})
+		if !ok || csrfErr != nil {
+			http.Error(w, "receipt evidence unavailable", 503)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+		if r.ParseForm() != nil {
+			http.Error(w, "invalid evidence form", 400)
+			return
+		}
+		if !sameOrigin(r) || !validCSRF(r, csrfSecret) {
+			http.Error(w, "request origin or CSRF token is invalid", 403)
+			return
+		}
+		var sample snmpload.ReceiptSample
+		if json.Unmarshal([]byte(r.FormValue("receipt_sample")), &sample) != nil {
+			http.Error(w, "invalid receipt sample", 422)
+			return
+		}
+		if err := receiver.SubmitReceiptSample(r.Context(), r.PathValue("id"), sample); err != nil {
+			http.Error(w, err.Error(), 409)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("POST /runs/{id}/resume-fixture", func(w http.ResponseWriter, r *http.Request) {
 		resumer, ok := data.(trapLoadResumer)
 		if !ok || csrfErr != nil {

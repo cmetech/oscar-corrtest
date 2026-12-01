@@ -39,6 +39,14 @@ func (r *Runtime) ResumeTrapLoad(ctx context.Context, id string, e snmpload.Fixt
 	if err := w.manifest.ValidateEvidence(e); err != nil {
 		return err
 	}
+	if f := r.receiptFeeds[id]; f != nil {
+		if f.err != nil {
+			return f.err
+		}
+		if err := f.progress.Ready(time.Now().UTC()); err != nil {
+			return err
+		}
+	}
 	w.ready <- e
 	delete(r.hotFixtures, id)
 	return nil
@@ -79,11 +87,10 @@ type hotMonitorResult struct {
 }
 
 // Observation runs separately so API latency does not silently throttle the offered load.
-func monitorHot(ctx context.Context, client *oscar.Client, episodes []snmpload.Episode, start time.Time, pinned []snmpload.Observation, stallBudget time.Duration, event func(string, any) error, stop context.CancelFunc) <-chan hotMonitorResult {
+func monitorHot(ctx context.Context, client *oscar.Client, episodes []snmpload.Episode, start time.Time, pinned []snmpload.Observation, checkReceipts func(time.Time) error, event func(string, any) error, stop context.CancelFunc) <-chan hotMonitorResult {
 	done := make(chan hotMonitorResult, 1)
 	go func() {
 		result := hotMonitorResult{}
-		progress := newHotProgress(pinned, time.Now())
 		defer func() { done <- result }()
 		for waitTrapUntil(ctx, time.Now().Add(10*time.Second)) {
 			at := time.Now().UTC()
@@ -105,7 +112,7 @@ func monitorHot(ctx context.Context, client *oscar.Client, episodes []snmpload.E
 				stop()
 				return
 			}
-			if err := progress.check(report.Observations, time.Now(), stallBudget); err != nil {
+			if err := checkReceipts(time.Now().UTC()); err != nil {
 				result.err = err
 				stop()
 				return
@@ -118,36 +125,4 @@ func monitorHot(ctx context.Context, client *oscar.Client, episodes []snmpload.E
 		}
 	}()
 	return done
-}
-
-type hotProgress struct {
-	counts []int
-	at     []time.Time
-}
-
-func newHotProgress(rows []snmpload.Observation, now time.Time) *hotProgress {
-	p := &hotProgress{}
-	for _, r := range rows {
-		p.counts = append(p.counts, r.OccurrenceCount)
-		p.at = append(p.at, now)
-	}
-	return p
-}
-func (p *hotProgress) check(rows []snmpload.Observation, now time.Time, budget time.Duration) error {
-	if len(rows) != len(p.counts) {
-		return fmt.Errorf("progress population changed")
-	}
-	for i, r := range rows {
-		if r.OccurrenceCount < p.counts[i] {
-			return fmt.Errorf("occurrence count regressed at fixture %d", i)
-		}
-		if r.OccurrenceCount > p.counts[i] {
-			p.counts[i] = r.OccurrenceCount
-			p.at[i] = now
-		}
-		if now.Sub(p.at[i]) > budget {
-			return fmt.Errorf("no occurrence progress within %s at fixture %d", budget, i)
-		}
-	}
-	return nil
 }

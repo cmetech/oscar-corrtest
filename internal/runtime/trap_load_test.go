@@ -67,7 +67,7 @@ if oid.endswith(clear):
  labels += [{'Label':'is_resolution','Value':'true'},{'Label':'correlation_status','Value':'success'},{'Label':'correlation_resolved_count','Value':'1'},{'Label':'correlation_value','Value':v[0]}]
  rows[key+'-clear']={'id':v[0]+'-clear','fingerprint':v[0]+'-clear','alertname':name,'original_severity':'info','severity':'info','status':'resolved','labels':labels}
 else:
- rows[key]={'occurrence_count':rows.get(key,{}).get('occurrence_count',0)+1,'id':v[0], 'fingerprint':v[0], 'alertname':name,'original_severity':severity,'severity':severity,'status':'firing','labels':labels}
+ rows[key]={'occurrence_count':1,'id':v[0], 'fingerprint':v[0], 'alertname':name,'original_severity':severity,'severity':severity,'status':'firing','labels':labels}
 with open(p+'.tmp','w') as f:json.dump(rows,f)
 os.replace(p+'.tmp',p)
 `
@@ -128,7 +128,7 @@ os.replace(p+'.tmp',p)
 		options.Workload = "hot-repeats"
 		options.HotKeys = 1
 		options.Rate = 5
-		options.Duration = 60
+		options.Duration = 150
 	}
 	run, err := r.StartTrapLoad(context.Background(), target.ID, options)
 	if err != nil {
@@ -139,8 +139,27 @@ os.replace(p+'.tmp',p)
 	}
 	cancelled := false
 	resumed := false
-	for deadline := time.Now().Add(100 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+	var receiptSample snmpload.ReceiptSample
+	var nextReceipt time.Time
+	receiptStopped := false
+	for deadline := time.Now().Add(210 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
 		got, _ := r.GetRun(context.Background(), run.ID)
+		if mode == "hot-complete" && resumed && !receiptStopped && !time.Now().Before(nextReceipt) && got.Status != domain.RunCompleted {
+			receiptSample.Sequence++
+			receiptSample.CapturedAt = time.Now().UTC()
+			receiptSample.DatabaseUptime = 1000 + int64(time.Since(receiptSample.Since).Seconds())
+			for i := range receiptSample.Rows {
+				receiptSample.Rows[i].Completed++
+			}
+			if err := r.SubmitReceiptSample(context.Background(), run.ID, receiptSample); err != nil {
+				if strings.Contains(err.Error(), "not accepting") {
+					receiptStopped = true
+				} else {
+					t.Fatal(err)
+				}
+			}
+			nextReceipt = time.Now().Add(5 * time.Second)
+		}
 		if got.Status != domain.RunCompleted {
 			if strings.HasPrefix(mode, "hot-") && !resumed && r.TrapLoadAwaitingFixture(run.ID) {
 				events, _ := r.ListRunEvents(context.Background(), run.ID)
@@ -163,6 +182,14 @@ os.replace(p+'.tmp',p)
 							proof.Rows = append(proof.Rows, snmpload.FixtureCount{HistoryID: row.HistoryID, Receipts: 55000})
 							proof.ResolvedRows = append(proof.ResolvedRows, snmpload.FixtureCount{HistoryID: snmpload.ResolvedFixtureID(run.ID, row.HistoryID), Receipts: 55000})
 						}
+						receiptSample = snmpload.ReceiptSample{RunID: run.ID, TargetHost: manifest.TargetHost, DatabaseHost: "db", DatabaseUptime: 1000, Sequence: 1, Since: time.Now().UTC(), CapturedAt: time.Now().UTC()}
+						for _, row := range append(append([]snmpload.FixtureRow{}, manifest.Rows...), manifest.Controls...) {
+							receiptSample.Rows = append(receiptSample.Rows, snmpload.ReceiptCount{HistoryID: row.HistoryID})
+						}
+						if err := r.SubmitReceiptSample(context.Background(), run.ID, receiptSample); err != nil {
+							t.Fatal(err)
+						}
+						nextReceipt = time.Now().Add(5 * time.Second)
 						if err := r.ResumeTrapLoad(context.Background(), run.ID, proof); err != nil {
 							t.Fatal(err)
 						}
@@ -206,7 +233,7 @@ os.replace(p+'.tmp',p)
 		if err := json.Unmarshal(got.CanonicalReportJSON, &report); err != nil {
 			t.Fatal(err)
 		}
-		if mode == "hot-complete" && (report.Fixture == nil || len(report.Primed) != 11 || len(report.HotSamples) < 2) {
+		if mode == "hot-complete" && (report.Fixture == nil || len(report.Primed) != 11 || len(report.HotSamples) < 2 || report.MeasuredReceiptsPerSecond <= 0) {
 			t.Fatal("missing repeated-load evidence")
 		}
 		if !expectedPass && got.Verdict == domain.VerdictPass {

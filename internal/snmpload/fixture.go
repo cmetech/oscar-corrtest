@@ -9,6 +9,7 @@ import (
 type FixtureManifest struct {
 	RunID      string       `json:"runId"`
 	TargetHost string       `json:"targetHost"`
+	Controls   []FixtureRow `json:"controls"`
 	Rows       []FixtureRow `json:"rows"`
 }
 type FixtureRow struct {
