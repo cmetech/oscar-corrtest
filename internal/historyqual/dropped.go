@@ -37,7 +37,7 @@ func attributeDropped(p Plan, r ReceiptRow, observed time.Time) (Receipt, bool, 
 		return Receipt{}, false, fmt.Errorf("owned dropped callback/receipt correspondence invalid")
 	}
 	d := r.DroppedSource
-	if d == nil || p.Validate() != nil || observed.IsZero() || r.ReceivedAt.IsZero() || observed.Before(r.ReceivedAt) || r.CreatedAt.IsZero() || r.AdmittedAt.IsZero() || r.AdmittedAt.Before(r.CreatedAt) || r.ReceiptState != "complete" || r.HistoryID != "" {
+	if d == nil || observed.IsZero() || r.ReceivedAt.IsZero() || observed.Before(r.ReceivedAt) || r.CreatedAt.IsZero() || r.AdmittedAt.IsZero() || r.AdmittedAt.Before(r.CreatedAt) || r.ReceiptState != "complete" || r.HistoryID != "" {
 		return bad()
 	}
 	switch r.Disposition {

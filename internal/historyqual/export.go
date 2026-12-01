@@ -47,7 +47,11 @@ func ExportQualification(ctx context.Context, directory, destination, version st
 		created = entries[0].At
 		updated = entries[len(entries)-1].At
 	}
-	run := domain.Run{ID: p.RunID, ShortToken: p.RunID[:min(8, len(p.RunID))], TargetID: p.Target, ScenarioID: "history-lifecycle", Status: domain.RunCompleted, Verdict: domain.Verdict(report.Verdict), CleanupStatus: domain.CleanupStatus(report.Cleanup.Status), HarnessVersion: version, CompiledPlanJSON: planJSON, CanonicalReportJSON: reportJSON, StartedAt: &p.Start, CreatedAt: created, UpdatedAt: updated}
+	scenarioID := "history-lifecycle"
+	if p.Format == FanInFormat {
+		scenarioID = "history-fanin"
+	}
+	run := domain.Run{ID: p.RunID, ShortToken: p.RunID[:min(8, len(p.RunID))], TargetID: p.Target, ScenarioID: scenarioID, Status: domain.RunCompleted, Verdict: domain.Verdict(report.Verdict), CleanupStatus: domain.CleanupStatus(report.Cleanup.Status), HarnessVersion: version, CompiledPlanJSON: planJSON, CanonicalReportJSON: reportJSON, StartedAt: &p.Start, CreatedAt: created, UpdatedAt: updated}
 	result, err := evidence.WriteWithArtifacts(ctx, destination, run, nil, attachments)
 	return report, result, err
 }

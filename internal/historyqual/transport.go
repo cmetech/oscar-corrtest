@@ -19,6 +19,7 @@ import (
 
 // Entry is the secret-free append-only operator evidence record.
 type Entry struct {
+	FanInDelta bool          `json:"fanInDelta,omitempty"`
 	Database   *DatabaseInfo `json:"database,omitempty"`
 	PlanDigest string        `json:"planDigest,omitempty"`
 	Sequence   int           `json:"sequence"`

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a closed `history-qualify fanin-plan` workload for repeated writes to shared History rows (OSC-419). Four native severity variants must prove common History ownership before bounded bursts; reports separate firing writes, guarded receipts, fixed-window rates and all-variant cleanup. Existing lifecycle plans remain compatible. Operator routing and external cleanup are required; no OSCAR runtime, schema or service credential change. See `docs/qualification/history-fanin.md`.
+
 - Correct `history-qualify` evidence collection for intentionally guarded/echo History receipts whose native binding is NULL (OSC-419). Validate their retained callback source-command identity and digest chain, preserving separate cleanup and coverage results. Existing bound receipt evidence remains readable; no OSCAR writer or schema changes.
 
 - Add the operator-only `history-qualify` CLI for repeated-clear, guarded timeout and echo History qualification (OSC-419). It records finite ordinary webhook offers, validates read-only native/History receipt evidence, and exports CorrTest bundles with separate functional, cleanup and capacity results. External operator cleanup is required; the observation command never resends. No service credential, scenario, database schema or migration change. See `docs/qualification/history-lifecycle.md`.

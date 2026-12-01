@@ -8,6 +8,7 @@ import (
 )
 
 type Report struct {
+	FanIn                             *FanInMeasurement   `json:"fanIn,omitempty"`
 	DatabaseMeasurement               DatabaseMeasurement `json:"databaseMeasurement"`
 	ObservedCompleteReceiptsPerSecond *float64            `json:"observedCompleteReceiptsPerSecond"`
 	ReceiptObservationSeconds         float64             `json:"receiptObservationSeconds"`
@@ -34,7 +35,7 @@ type Report struct {
 }
 
 func validateSnapshot(p Plan, s Snapshot) error {
-	if s.RunID != p.RunID || s.Target != p.Target || s.Truncated || s.CollectedAt.IsZero() || s.SchemaClearSegments != s.Database.ClearSchema || !SameDatabaseBoot(s.Database, s.Database) {
+	if p.Validate() != nil || s.RunID != p.RunID || s.Target != p.Target || s.Truncated || s.CollectedAt.IsZero() || s.SchemaClearSegments != s.Database.ClearSchema || !SameDatabaseBoot(s.Database, s.Database) {
 		return fmt.Errorf("snapshot context or completeness invalid")
 	}
 	sources := map[string]bool{}
@@ -47,7 +48,7 @@ func validateSnapshot(p Plan, s Snapshot) error {
 			return fmt.Errorf("missing or duplicated retained receipt proof")
 		}
 		receipts[r.ID] = true
-		expected, owned, err := AttributeReceipt(p, *r.Proof, r.ObservedAt)
+		expected, owned, err := attributeReceipt(p, *r.Proof, r.ObservedAt)
 		if err != nil || !owned || !reflect.DeepEqual(expected, r) {
 			return fmt.Errorf("retained receipt attribution differs")
 		}
@@ -70,6 +71,9 @@ func validateSnapshot(p Plan, s Snapshot) error {
 // EvaluateLedger re-derives findings from retained facts. It never upgrades
 // missing transport, callback, schema, checkpoint or cleanup evidence to PASS.
 func EvaluateLedger(p Plan, entries []Entry, readErr error) Report {
+	if p.Format == FanInFormat {
+		return evaluateFanInLedger(p, entries, readErr)
+	}
 	report := Report{Format: Format, RunID: p.RunID, Target: p.Target, Verdict: "INCONCLUSIVE", CapacityVerdict: "INCONCLUSIVE", Smoke: Assessment{"smoke", "INCONCLUSIVE", "native smoke unproved"}, Cases: []Assessment{}, Cleanup: CleanupReport{Status: "UNKNOWN"}, Dispositions: map[string]int{}, Gaps: []string{
 		"Capacity is not certified: compare external lock/deadlock, queue/drop and authenticated UI measurements with the ownership-fixed baseline.",
 		"Observed completion latency is a polling upper bound, not database commit or lock-hold time.",

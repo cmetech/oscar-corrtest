@@ -15,26 +15,28 @@ const Format = "corrtest-history-lifecycle-v1"
 
 // Plan is a closed generated schedule; Validate rejects hand-edited requests.
 type Plan struct {
-	Format   string    `json:"format"`
-	RunID    string    `json:"runId"`
-	Target   string    `json:"target"`
-	Start    time.Time `json:"start"`
-	Repeats  int       `json:"repeats"`
-	Spacing  int       `json:"spacingSeconds"`
-	Validity int       `json:"validitySeconds"`
-	Events   []Event   `json:"events"`
+	FanInKeys int       `json:"fanInKeys,omitempty"`
+	Format    string    `json:"format"`
+	RunID     string    `json:"runId"`
+	Target    string    `json:"target"`
+	Start     time.Time `json:"start"`
+	Repeats   int       `json:"repeats"`
+	Spacing   int       `json:"spacingSeconds"`
+	Validity  int       `json:"validitySeconds"`
+	Events    []Event   `json:"events"`
 }
 
 type Event struct {
-	ID     string `json:"id"`
-	Case   string `json:"case"`
-	Source string `json:"source"`
-	Mode   string `json:"mode"`
-	Clear  bool   `json:"clear"`
-	Send   int    `json:"sendOffsetSeconds"`
-	At     int    `json:"eventOffsetSeconds"`
-	End    int    `json:"endOffsetSeconds"`
-	Uptime *int64 `json:"uptime"`
+	Severity string `json:"severity,omitempty"`
+	ID       string `json:"id"`
+	Case     string `json:"case"`
+	Source   string `json:"source"`
+	Mode     string `json:"mode"`
+	Clear    bool   `json:"clear"`
+	Send     int    `json:"sendOffsetSeconds"`
+	At       int    `json:"eventOffsetSeconds"`
+	End      int    `json:"endOffsetSeconds"`
+	Uptime   *int64 `json:"uptime"`
 }
 
 type Request struct {
@@ -134,6 +136,9 @@ func Compile(runID, target string, start time.Time, repeats, spacing, validity i
 
 func (p Plan) Validate() error {
 	expected, err := Compile(p.RunID, p.Target, p.Start, p.Repeats, p.Spacing, p.Validity)
+	if p.Format == FanInFormat {
+		expected, err = CompileFanIn(p.RunID, p.Target, p.Start, p.FanInKeys, p.Repeats)
+	}
 	if err != nil {
 		return err
 	}
@@ -145,6 +150,9 @@ func (p Plan) Validate() error {
 
 func (e Event) Request(p Plan) Request {
 	labels := map[string]string{"alertname": "CORRTEST_HISTORY_" + p.RunID + "_" + e.Case, "oscar_test_run_id": p.RunID, "oscar_test_harness": "history-qualify", "oscar_test_event_id": p.RunID + "-" + e.Case + "-" + e.Source, "correlation_key": "ct-history:" + p.RunID + ":" + e.Case, "resolution_mode": e.Mode, "severity": "major"}
+	if p.Format == FanInFormat {
+		labels["severity"] = e.Severity
+	}
 	if e.Clear {
 		labels["is_resolution"] = "true"
 		labels["severity"] = "info"

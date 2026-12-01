@@ -12,7 +12,7 @@ import (
 
 func (a *App) runHistoryQualify(ctx context.Context, args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(a.stderr, "history-qualify requires plan, run, observe or report")
+		fmt.Fprintln(a.stderr, "history-qualify requires plan, fanin-plan, run, observe or report")
 		return 2
 	}
 	command := args[0]
@@ -20,16 +20,21 @@ func (a *App) runHistoryQualify(ctx context.Context, args []string) int {
 	fs.SetOutput(a.stderr)
 	var planPath, directory, output, target, runID, startText, endpoint, keyEnv, defaults, host, caFile string
 	var external bool
-	var repeats, spacing, validity, settle int
+	var repeats, spacing, validity, settle, fanInKeys int
 	switch command {
-	case "plan":
+	case "plan", "fanin-plan":
 		fs.StringVar(&runID, "run-id", "", "Unique synthetic run identity")
 		fs.StringVar(&target, "target", "", "Isolated target identity")
 		fs.StringVar(&startText, "start", "", "RFC3339 start, default now plus 30 seconds")
 		fs.StringVar(&output, "output", "", "New private plan file")
-		fs.IntVar(&repeats, "repeats", 3, "Fresh compatible pairs")
-		fs.IntVar(&spacing, "spacing-seconds", 90, "Offer spacing")
-		fs.IntVar(&validity, "validity-seconds", 60, "Source validity")
+		if command == "fanin-plan" {
+			fs.IntVar(&fanInKeys, "hot-keys", 1, "Fan-in hot History keys (1–16)")
+		}
+		fs.IntVar(&repeats, "repeats", 3, "Fresh compatible pairs; fanin-plan measured rounds (1–32)")
+		if command == "plan" {
+			fs.IntVar(&spacing, "spacing-seconds", 90, "Offer spacing")
+			fs.IntVar(&validity, "validity-seconds", 60, "Source validity")
+		}
 	case "run", "observe":
 		fs.StringVar(&directory, "directory", "", "Private evidence directory")
 		fs.StringVar(&target, "confirm-isolated-target", "", "Explicit isolated target acknowledgement")
@@ -55,7 +60,7 @@ func (a *App) runHistoryQualify(ctx context.Context, args []string) int {
 	}
 	fail := func(err error, code int) int { fmt.Fprintln(a.stderr, err); return code }
 	emit := func(v any) { _ = json.NewEncoder(a.stdout).Encode(v) }
-	if command == "plan" {
+	if command == "plan" || command == "fanin-plan" {
 		if output == "" || target == "" || runID == "" {
 			return fail(fmt.Errorf("run-id, target and output required"), 2)
 		}
@@ -68,6 +73,9 @@ func (a *App) runHistoryQualify(ctx context.Context, args []string) int {
 			start = parsed
 		}
 		p, err := historyqual.Compile(runID, target, start, repeats, spacing, validity)
+		if command == "fanin-plan" {
+			p, err = historyqual.CompileFanIn(runID, target, start, fanInKeys, repeats)
+		}
 		if err != nil {
 			return fail(err, 2)
 		}

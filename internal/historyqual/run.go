@@ -38,6 +38,9 @@ func waitContext(ctx context.Context, d time.Duration) error {
 }
 
 func RunQualification(ctx context.Context, options RunOptions) (runErr error) {
+	if options.Plan.Format == FanInFormat {
+		return runFanIn(ctx, options)
+	}
 	p := options.Plan
 	if p.Validate() != nil || options.ConfirmTarget != p.Target || !options.ExternalCleanup || options.Input == nil || options.Observer == nil {
 		return fmt.Errorf("validated isolated target and external cleanup acknowledgement required")
