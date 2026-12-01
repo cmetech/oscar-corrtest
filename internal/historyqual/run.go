@@ -100,7 +100,7 @@ func RunQualification(ctx context.Context, options RunOptions) (runErr error) {
 		}
 		latest = snapshot
 		facts := snapshot
-		facts.Database = DatabaseInfo{}
+		facts.Database = DatabaseInfo{Counters: snapshot.Database.Counters}
 		facts.CollectedAt = time.Time{}
 		facts.Receipts = append([]Receipt{}, snapshot.Receipts...)
 		for i := range facts.Receipts {

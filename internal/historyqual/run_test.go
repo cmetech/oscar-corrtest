@@ -101,3 +101,48 @@ func TestRunnerRechecksPacingAfterFinalPreOfferCollection(t *testing.T) {
 		t.Fatal("late observation was followed by an out-of-window offer", input.sent, err)
 	}
 }
+
+type changingCounterObserver struct {
+	absentObserver
+	calls int
+}
+
+func (o *changingCounterObserver) Inspect(ctx context.Context) (historyqual.DatabaseInfo, error) {
+	info, err := o.absentObserver.Inspect(ctx)
+	n := uint64(8)
+	info.Counters = historyqual.DatabaseCounters{Deadlocks: &n, RowLockWaits: &n, RowLockTimeMS: &n}
+	return info, err
+}
+func (o *changingCounterObserver) Collect(ctx context.Context, p historyqual.Plan) (historyqual.Snapshot, error) {
+	snapshot, err := o.absentObserver.Collect(ctx, p)
+	values := []uint64{8, 1, 10}
+	n := values[min(o.calls, len(values)-1)]
+	o.calls++
+	snapshot.Database.Counters = historyqual.DatabaseCounters{Deadlocks: &n, RowLockWaits: &n, RowLockTimeMS: &n}
+	return snapshot, err
+}
+func TestRunnerRetainsCounterOnlyResetWhenReceiptFactsDoNotChange(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	origin := now
+	p, _ := historyqual.Compile("counter419", "lab", now.Add(time.Second), 2, 15, 10)
+	observer := &changingCounterObserver{absentObserver: absentObserver{p: p, now: &now, origin: origin}}
+	directory := filepath.Join(t.TempDir(), "run")
+	_ = historyqual.RunQualification(context.Background(), historyqual.RunOptions{Plan: p, Directory: directory, ConfirmTarget: "lab", ExternalCleanup: true, Input: &recordingInput{}, Observer: observer, Now: func() time.Time { return now }, Wait: func(_ context.Context, d time.Duration) error { now = now.Add(d); return nil }})
+	_, entries, err := historyqual.ReadLedger(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var baseline historyqual.DatabaseInfo
+	var observations []historyqual.DatabaseInfo
+	for _, entry := range entries {
+		if entry.Database != nil {
+			baseline = *entry.Database
+		}
+		if entry.Snapshot != nil {
+			observations = append(observations, entry.Snapshot.Database)
+		}
+	}
+	if result := historyqual.MeasureDatabase(baseline, observations); result.Status != "RESET" {
+		t.Fatal("observed counter reset lost from retained evidence", result)
+	}
+}
