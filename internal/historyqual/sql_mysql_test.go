@@ -44,11 +44,12 @@ func TestReceiptSQLMySQLActualProjection(t *testing.T) {
 	req := p.Events[0].Request(p)
 	delivery := map[string]any{"lifecycle_seq": 1, "episode_ref": historyqual.EpisodeRef{Authority: "a", Episode: "e", Generation: 1, Variant: 1}, "delivery_id": "callback-a", "native_variant": map[string]any{"fingerprint": "fp", "starts_at": req.StartsAt}, "state": "resolved"}
 	binding, _ := json.Marshal(map[string]any{"delivery": delivery, "index": 0})
-	batch, _ := json.Marshal(map[string]any{"alerts": []any{map[string]any{"labels": req.Labels, "startsAt": req.StartsAt}}, "oscarNativeDeliveries": []any{map[string]any{"index": 0, "delivery": delivery}}})
+	batch, _ := json.Marshal(map[string]any{"alerts": []any{map[string]any{"labels": req.Labels, "startsAt": req.StartsAt, "status": "resolved"}}, "oscarNativeDeliveries": []any{map[string]any{"index": 0, "delivery": delivery}}})
 	run(fmt.Sprintf("USE %s; INSERT INTO AM_NativeCallbackBatch VALUES ('batch-a',X'%s'); INSERT INTO AM_NativeCallbackReceipt VALUES ('callback-a','source-a',0,'batch-a','2026-12-01 12:00:00'); INSERT INTO AM_AlertHistoryWriteReceipt VALUES (1,'source-a',CONVERT(X'%s' USING utf8mb4),NULL,'complete','guarded','2026-12-01 12:00:01','2026-12-01 12:00:01');", schema, hex.EncodeToString(batch), hex.EncodeToString(binding)))
 	run("USE " + schema + `; CREATE TABLE AM_AlertHistory(ID CHAR(36) PRIMARY KEY,alertname VARCHAR(255),fingerprint VARCHAR(64),status VARCHAR(16),resolution_source VARCHAR(32),created_at DATETIME(6),first_occurrence DATETIME(6),last_occurrence DATETIME(6),last_received_occurrence DATETIME(6),clear_distinct_count BIGINT,clear_evidence_created_at DATETIME(6)); CREATE TABLE AM_AlertHistoryLabel(AlertHistoryID CHAR(36),Label VARCHAR(255),Value VARCHAR(255),INDEX(AlertHistoryID)); CREATE TABLE AM_AlertHistoryDelivery(AlertHistoryID CHAR(36),am_fingerprint VARCHAR(64),starts_at DATETIME(3));
  INSERT INTO AM_AlertHistory VALUES ('h','CORRTEST_HISTORY_run419_compatible','fp','resolved','self_clear','2026-12-01 12:00:00','2026-12-01 12:00:00','2026-12-01 12:00:00','2026-12-01 12:00:00',1,'2026-12-01 12:00:00');
  INSERT INTO AM_AlertHistoryLabel VALUES ('h','oscar_test_run_id','run419'),('h','oscar_test_event_id','run419-compatible-clear'),('h','sysuptimeinstance','1000'); INSERT INTO AM_AlertHistoryDelivery VALUES ('h','fp','2026-12-01 12:00:00');`)
+	run("USE " + schema + `; ALTER TABLE AM_AlertHistoryWriteReceipt ADD request_digest CHAR(64); ALTER TABLE AM_NativeCallbackReceipt ADD state VARCHAR(32), ADD source JSON, ADD manifest JSON, ADD INDEX ix_native_callback_source(source_delivery_id,delivery_id);`)
 	for _, capability := range []bool{false, true} {
 		query, err := historyqual.HistorySQL(p, capability, 100)
 		if err != nil {
@@ -89,6 +90,38 @@ func TestReceiptSQLMySQLActualProjection(t *testing.T) {
 	got, owned, err := historyqual.AttributeReceipt(p, envelope.Row, p.Start.Add(time.Second))
 	if err != nil || !owned || got.HistoryID != "" || got.Disposition != "guarded" {
 		t.Fatal(got, owned, err)
+	}
+	// AC-4/7: product drops intentionally omit native_binding, but retain the
+	// atomic source/manifest identity chain. The real client must collect them.
+	digest := strings.Repeat("a", 64)
+	labels := []map[string]string{}
+	for key, value := range req.Labels {
+		if key != "alertname" && key != "severity" {
+			labels = append(labels, map[string]string{"Label": key, "Value": value})
+		}
+	}
+	labels = append(labels, map[string]string{"Label": "am_fingerprint", "Value": "fp"})
+	source, _ := json.Marshal(map[string]any{"type": "HistoryWriteReceipt", "delivery_id": "source-a", "native_delivery_id": "callback-a", "request_digest": digest, "history_id": nil})
+	manifest, _ := json.Marshal(map[string]any{"source_history_command": map[string]any{"delivery_id": "source-a", "delivery_digest": digest, "history": map[string]any{"sourceDeliveryId": "callback-a", "startsAt": req.StartsAt, "status": "resolved", "sourceStatus": "resolved", "alertname": req.Labels["alertname"], "labels": labels}}})
+	run(fmt.Sprintf("USE %s; UPDATE AM_AlertHistoryWriteReceipt SET native_binding=NULL,request_digest='%s'; UPDATE AM_NativeCallbackReceipt SET state='source_dropped',source=CONVERT(X'%s' USING utf8mb4),manifest=CONVERT(X'%s' USING utf8mb4);", schema, digest, hex.EncodeToString(source), hex.EncodeToString(manifest)))
+	for _, disposition := range []string{"guarded", "receipt_echo_guarded", "stale_echo_guarded"} {
+		run("USE " + schema + "; UPDATE AM_AlertHistoryWriteReceipt SET disposition='" + disposition + "';")
+		output = strings.TrimSpace(run("USE " + schema + "; " + query))
+		lines = strings.Split(output, "\n")
+		if len(lines) != 2 {
+			t.Fatalf("NULL-binding %s receipt disappeared: %s", disposition, output)
+		}
+		rows, err := historyqual.DecodeReceipts(p, strings.NewReader(output), p.Start.Add(time.Minute), 100)
+		if err != nil || len(rows) != 1 || rows[0].Disposition != disposition || rows[0].HistoryID != "" {
+			t.Fatal(rows, err)
+		}
+	}
+	// The source index is intentionally nonunique. A neighbor must not silently
+	// replace the physical callback proved by source/command/member identities.
+	run("USE " + schema + "; INSERT INTO AM_NativeCallbackReceipt SELECT 'neighbor',source_delivery_id,member_index,batch_digest,received_at,state,source,manifest FROM AM_NativeCallbackReceipt WHERE delivery_id='callback-a';")
+	output = strings.TrimSpace(run("USE " + schema + "; " + query))
+	if _, err := historyqual.DecodeReceipts(p, strings.NewReader(output), p.Start.Add(time.Minute), 100); err == nil {
+		t.Fatal("nonunique source neighbor accepted")
 	}
 }
 

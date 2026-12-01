@@ -8,38 +8,43 @@ import (
 // ReceiptRow is a fixed, bounded projection of the receipt, its callback and the
 // corresponding retained batch member. It never contains a whole callback batch.
 type ReceiptRow struct {
-	ReceivedAt        time.Time         `json:"receivedAt"`
-	CreatedAt         time.Time         `json:"createdAt"`
-	AdmittedAt        time.Time         `json:"admittedAt"`
-	LifecycleSeq      uint64            `json:"lifecycleSeq"`
-	MemberSeq         uint64            `json:"memberSeq"`
-	EpisodeRef        EpisodeRef        `json:"episodeRef"`
-	MemberRef         EpisodeRef        `json:"memberRef"`
-	ReceiptID         string            `json:"receiptId"`
-	DeliveryID        string            `json:"deliveryId"`
-	CallbackID        string            `json:"callbackId"`
-	CallbackSourceID  string            `json:"callbackSourceId"`
-	BindingCallbackID string            `json:"bindingCallbackId"`
-	MemberCallbackID  string            `json:"memberCallbackId"`
-	Index             *int              `json:"index"`
-	BindingIndex      *int              `json:"bindingIndex"`
-	MemberIndex       *int              `json:"memberIndex"`
-	Labels            map[string]string `json:"labels"`
-	NativeFingerprint string            `json:"nativeFingerprint"`
-	MemberFingerprint string            `json:"memberFingerprint"`
-	NativeStart       time.Time         `json:"nativeStart"`
-	MemberStart       time.Time         `json:"memberStart"`
-	AlertStart        time.Time         `json:"alertStart"`
-	NativeState       string            `json:"nativeState"`
-	MemberState       string            `json:"memberState"`
-	ReceiptState      string            `json:"receiptState"`
-	Disposition       string            `json:"disposition"`
-	HistoryID         string            `json:"historyId"`
+	DroppedSource     *DroppedSourceProof `json:"droppedSource,omitempty"`
+	AlertState        string              `json:"alertState,omitempty"`
+	ReceivedAt        time.Time           `json:"receivedAt"`
+	CreatedAt         time.Time           `json:"createdAt"`
+	AdmittedAt        time.Time           `json:"admittedAt"`
+	LifecycleSeq      uint64              `json:"lifecycleSeq"`
+	MemberSeq         uint64              `json:"memberSeq"`
+	EpisodeRef        EpisodeRef          `json:"episodeRef"`
+	MemberRef         EpisodeRef          `json:"memberRef"`
+	ReceiptID         string              `json:"receiptId"`
+	DeliveryID        string              `json:"deliveryId"`
+	CallbackID        string              `json:"callbackId"`
+	CallbackSourceID  string              `json:"callbackSourceId"`
+	BindingCallbackID string              `json:"bindingCallbackId"`
+	MemberCallbackID  string              `json:"memberCallbackId"`
+	Index             *int                `json:"index"`
+	BindingIndex      *int                `json:"bindingIndex"`
+	MemberIndex       *int                `json:"memberIndex"`
+	Labels            map[string]string   `json:"labels"`
+	NativeFingerprint string              `json:"nativeFingerprint"`
+	MemberFingerprint string              `json:"memberFingerprint"`
+	NativeStart       time.Time           `json:"nativeStart"`
+	MemberStart       time.Time           `json:"memberStart"`
+	AlertStart        time.Time           `json:"alertStart"`
+	NativeState       string              `json:"nativeState"`
+	MemberState       string              `json:"memberState"`
+	ReceiptState      string              `json:"receiptState"`
+	Disposition       string              `json:"disposition"`
+	HistoryID         string              `json:"historyId"`
 }
 
 func AttributeReceipt(p Plan, r ReceiptRow, observed time.Time) (Receipt, bool, error) {
 	if r.Labels["oscar_test_run_id"] != p.RunID {
 		return Receipt{}, false, nil
+	}
+	if r.DroppedSource != nil {
+		return attributeDropped(p, r, observed)
 	}
 	bad := func() (Receipt, bool, error) {
 		return Receipt{}, false, fmt.Errorf("owned callback/receipt correspondence invalid")
