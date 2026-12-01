@@ -8,6 +8,8 @@ import (
 	"github.com/cmetech/oscar-corrtest/internal/historyqual"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -87,5 +89,45 @@ func TestReceiptSQLMySQLActualProjection(t *testing.T) {
 	got, owned, err := historyqual.AttributeReceipt(p, envelope.Row, p.Start.Add(time.Second))
 	if err != nil || !owned || got.HistoryID != "" || got.Disposition != "guarded" {
 		t.Fatal(got, owned, err)
+	}
+}
+
+// Exercise Collector's actual argument vector, including client initialization,
+// through the real mysql client. The adapter only selects the disposable server
+// and a read-only metadata schema; no fixture database or credentials are needed.
+func TestCollectorActualMySQLClientInitialization(t *testing.T) {
+	container := os.Getenv("HISTORYQUAL_TEST_MYSQL_CONTAINER")
+	if container == "" {
+		t.Skip("set HISTORYQUAL_TEST_MYSQL_CONTAINER to an owned disposable MySQL container")
+	}
+	if !regexp.MustCompile(`^[A-Za-z0-9_.-]+$`).MatchString(container) {
+		t.Fatal("invalid disposable container name")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	host, err := exec.CommandContext(ctx, "docker", "exec", container, "mysql", "--batch", "--skip-column-names", "-uroot", "-e", "SELECT @@hostname").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	defaults := filepath.Join(dir, "client.cnf")
+	if err := os.WriteFile(defaults, []byte("[client]\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	binary := filepath.Join(dir, "mysql-adapter")
+	script := "#!/bin/bash\nset -eu\nargs=()\nfor arg in \"$@\"; do\n case \"$arg\" in\n --defaults-file=*) args+=(--defaults-file=/dev/null);;\n --database=oscar) args+=(--database=information_schema);;\n *) args+=(\"$arg\");;\n esac\ndone\nexec docker exec -i " + container + " mysql \"${args[@]}\" -uroot\n"
+	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	collector, err := historyqual.NewCollector(historyqual.CollectorOptions{DefaultsFile: defaults, ExpectedHost: strings.TrimSpace(string(host)), Binary: binary})
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := collector.Inspect(ctx)
+	if err != nil {
+		t.Fatalf("actual mysql client rejected collector invocation: %v", err)
+	}
+	if info.ClearSchema || info.ServerID == "" {
+		t.Fatal(info)
 	}
 }

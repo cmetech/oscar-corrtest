@@ -33,7 +33,7 @@ func TestOperatorCollectorUsesPrivateDefaultsAndChecksActualDatabaseHost(t *test
 		t.Fatal(info, err)
 	}
 	raw, _ := os.ReadFile(args)
-	if strings.Contains(string(raw), "SECRET_VALUE") || !strings.Contains(string(raw), "--defaults-file="+defaults) || !strings.Contains(string(raw), "--skip-reconnect") {
+	if strings.Contains(string(raw), "SECRET_VALUE") || !strings.Contains(string(raw), "--defaults-file="+defaults) || !strings.Contains(string(raw), "--skip-reconnect") || !strings.Contains(string(raw), "--init-command=SET SESSION TRANSACTION READ ONLY") {
 		t.Fatal("unsafe invocation", string(raw))
 	}
 	raw, _ = os.ReadFile(sql)
