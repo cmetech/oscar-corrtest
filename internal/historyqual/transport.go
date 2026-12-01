@@ -3,6 +3,8 @@ package historyqual
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"github.com/cmetech/oscar-corrtest/internal/oscar"
@@ -10,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"reflect"
 	"time"
 )
@@ -53,11 +56,47 @@ func qualifiedHTTPClient() *http.Client {
 	return &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 func NewIngress(endpoint, key string) (*Ingress, error) {
+	return NewIngressWithCA(endpoint, key, "")
+}
+
+// NewIngressWithCA adds an operator-selected CA without disabling hostname or
+// chain verification. Both accepted paths reach the same pinned receiver profile.
+func NewIngressWithCA(endpoint, key, caFile string) (*Ingress, error) {
 	u, err := checkedEndpoint(endpoint)
-	if err != nil || u.Path != "/api/v1/webhookreceiver/webhook/corrtest_ordinary_v1" || key == "" {
+	if err != nil || (u.Path != "/api/v1/webhookreceiver/webhook/corrtest_ordinary_v1" && u.Path != "/webhookreceiver/webhook/corrtest_ordinary_v1") || key == "" {
 		return nil, fmt.Errorf("ordinary ingress endpoint and credential required")
 	}
-	return &Ingress{endpoint: endpoint, key: key, client: qualifiedHTTPClient()}, nil
+	client := qualifiedHTTPClient()
+	if caFile != "" {
+		if u.Scheme != "https" {
+			return nil, fmt.Errorf("CA requires HTTPS transport")
+		}
+		info, statErr := os.Stat(caFile)
+		if statErr != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
+			return nil, fmt.Errorf("operator CA must be regular and bounded")
+		}
+		// #nosec G304 -- Explicit operator trust file; bounded read, never executable or exported.
+		file, err := os.Open(caFile)
+		if err != nil {
+			return nil, fmt.Errorf("cannot read operator CA")
+		}
+		raw, readErr := io.ReadAll(io.LimitReader(file, (1<<20)+1))
+		closeErr := file.Close()
+		if readErr != nil || closeErr != nil || len(raw) > 1<<20 {
+			return nil, fmt.Errorf("cannot read bounded operator CA")
+		}
+		pool, err := x509.SystemCertPool()
+		if err != nil {
+			pool = x509.NewCertPool()
+		}
+		if !pool.AppendCertsFromPEM(raw) {
+			return nil, fmt.Errorf("operator CA has no certificates")
+		}
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		transport.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+		client.Transport = transport
+	}
+	return &Ingress{endpoint: endpoint, key: key, client: client}, nil
 }
 
 func (c *Ingress) Send(ctx context.Context, p Plan, e Event, record Recorder) error {

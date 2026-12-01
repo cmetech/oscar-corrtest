@@ -10,13 +10,13 @@ The schedule covers fresh repeated clears with strictly separated native interva
 
 Install the MySQL command-line client. Create a private mode-0600 MySQL defaults file with the connection settings of a SELECT-only account. The observer reads `oscar` History/labels/delivery pairs/write receipts, native callback receipts/batches, database identity and uptime, plus schema metadata. Supply a hostname matching `@@hostname`; matching hostname alone is not proof of endpoint ownership. SQL output is bounded and no whole incoming batches or database credentials are exported.
 
-Put the ordinary webhook key in an environment variable using your normal secret-management method. Do not put the key in command-line arguments. The transport uses verified HTTPS (HTTP only for loopback), rejects redirects and requires the pinned profile revision in the response.
+Put the ordinary webhook key in an environment variable using your normal secret-management method. Do not put the key in command-line arguments. For private trust roots, pass `--ca-file` with the operator-provided PEM certificate bundle; hostname and chain verification remain enabled. The transport uses verified HTTPS (HTTP only for loopback), rejects redirects and requires the pinned profile revision in the response.
 
 ```sh
 oscar-corrtest history-qualify plan --run-id lifecycle_001 --target oscar01 --output plan.json
 oscar-corrtest history-qualify run --plan plan.json --directory evidence-lifecycle_001 \
-  --webhook-url https://oscar01.example/api/v1/webhookreceiver/webhook/corrtest_ordinary_v1 \
-  --api-key-env CORRTEST_WEBHOOK_KEY --mysql-defaults-file ./observer.cnf \
+  --webhook-url https://oscar01.example/webhookreceiver/webhook/corrtest_ordinary_v1 \
+  --api-key-env CORRTEST_WEBHOOK_KEY --ca-file ./oscar-ca.pem --mysql-defaults-file ./observer.cnf \
   --expected-db-host DATABASE_HOSTNAME --confirm-isolated-target oscar01 --external-cleanup
 oscar-corrtest history-qualify report --directory evidence-lifecycle_001 --output lifecycle_001.zip
 oscar-corrtest verify-bundle --help

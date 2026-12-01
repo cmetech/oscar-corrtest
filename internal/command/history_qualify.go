@@ -18,7 +18,7 @@ func (a *App) runHistoryQualify(ctx context.Context, args []string) int {
 	command := args[0]
 	fs := flag.NewFlagSet("history-qualify "+command, flag.ContinueOnError)
 	fs.SetOutput(a.stderr)
-	var planPath, directory, output, target, runID, startText, endpoint, keyEnv, defaults, host string
+	var planPath, directory, output, target, runID, startText, endpoint, keyEnv, defaults, host, caFile string
 	var external bool
 	var repeats, spacing, validity, settle int
 	switch command {
@@ -38,6 +38,7 @@ func (a *App) runHistoryQualify(ctx context.Context, args []string) int {
 		if command == "run" {
 			fs.StringVar(&planPath, "plan", "", "Generated private plan file")
 			fs.StringVar(&endpoint, "webhook-url", "", "Pinned ordinary webhook URL")
+			fs.StringVar(&caFile, "ca-file", "", "Additional trusted CA for verified HTTPS")
 			fs.StringVar(&keyEnv, "api-key-env", "", "Environment variable containing webhook key")
 			fs.BoolVar(&external, "external-cleanup", false, "Accept responsibility for normal operator cleanup")
 			fs.IntVar(&settle, "settle-seconds", 30, "Final observation interval")
@@ -115,7 +116,7 @@ func (a *App) runHistoryQualify(ctx context.Context, args []string) int {
 	if err != nil {
 		return fail(err, 2)
 	}
-	input, err := historyqual.NewIngress(endpoint, a.getenv(keyEnv))
+	input, err := historyqual.NewIngressWithCA(endpoint, a.getenv(keyEnv), caFile)
 	if err != nil {
 		return fail(err, 2)
 	}
