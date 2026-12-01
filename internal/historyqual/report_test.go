@@ -152,3 +152,23 @@ func TestRecollectionValidatesProvenanceAndNeverResends(t *testing.T) {
 		t.Fatal("first completion timestamp changed during recollection")
 	}
 }
+
+func TestReportAcceptsOnlySupportedPublicProfileAlias(t *testing.T) {
+	p, entries := compatibleLedger(t)
+	for i := range entries {
+		if entries[i].Kind == "offer" {
+			entries[i].Endpoint = "https://lab/webhookreceiver/webhook/corrtest_ordinary_v1"
+		}
+	}
+	if report := historyqual.EvaluateLedger(p, entries, nil); !report.EvidenceValid || report.Cases[0].Verdict != "PASS" {
+		t.Fatal(report)
+	}
+	for i := range entries {
+		if entries[i].Kind == "offer" {
+			entries[i].Endpoint = "https://lab/webhookreceiver/webhook/other"
+		}
+	}
+	if report := historyqual.EvaluateLedger(p, entries, nil); report.EvidenceValid {
+		t.Fatal("unrecognized public profile accepted")
+	}
+}

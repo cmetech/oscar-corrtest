@@ -138,7 +138,7 @@ func EvaluateLedger(p Plan, entries []Entry, readErr error) Report {
 				return invalid("offer replay detected")
 			}
 			u, err := checkedEndpoint(entry.Endpoint)
-			if err != nil || u.Path != "/api/v1/webhookreceiver/webhook/corrtest_ordinary_v1" || (endpoint != "" && endpoint != entry.Endpoint) {
+			if err != nil || !ordinaryProfilePath(u.Path) || (endpoint != "" && endpoint != entry.Endpoint) {
 				return invalid("offer endpoint changed")
 			}
 			endpoint = entry.Endpoint

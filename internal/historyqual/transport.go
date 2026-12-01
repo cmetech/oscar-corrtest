@@ -55,6 +55,10 @@ func checkedEndpoint(raw string) (*url.URL, error) {
 func qualifiedHTTPClient() *http.Client {
 	return &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
+func ordinaryProfilePath(path string) bool {
+	return path == "/api/v1/webhookreceiver/webhook/corrtest_ordinary_v1" || path == "/webhookreceiver/webhook/corrtest_ordinary_v1"
+}
+
 func NewIngress(endpoint, key string) (*Ingress, error) {
 	return NewIngressWithCA(endpoint, key, "")
 }
@@ -63,7 +67,7 @@ func NewIngress(endpoint, key string) (*Ingress, error) {
 // chain verification. Both accepted paths reach the same pinned receiver profile.
 func NewIngressWithCA(endpoint, key, caFile string) (*Ingress, error) {
 	u, err := checkedEndpoint(endpoint)
-	if err != nil || (u.Path != "/api/v1/webhookreceiver/webhook/corrtest_ordinary_v1" && u.Path != "/webhookreceiver/webhook/corrtest_ordinary_v1") || key == "" {
+	if err != nil || !ordinaryProfilePath(u.Path) || key == "" {
 		return nil, fmt.Errorf("ordinary ingress endpoint and credential required")
 	}
 	client := qualifiedHTTPClient()
