@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added an operator-assisted repeated-alert SNMP workload (OSC-409): 1/10/100 fixed hot identities, ten unaged controls and holds up to six hours. The run primes exact History rows, pauses for an isolated-database receipt fixture, and accepts a single run-bound resume after writers restart. It pins the seeded History/native identities and checks occurrence progress through the hold and final cleanup; existing mixed-lifecycle defaults are unchanged.
+- Packages `scripts/hot_receipt_fixture.py` and the [repeated-alert runbook](docs/repeated-alert-load.md). The operator-only helper creates deterministic ordinary receipts on the hot rows and synthetic older resolved predecessors, plus optional background receipts, without giving CorrTest database credentials. It requires explicit isolated-target/writer-stop attestations and an owner-only MySQL defaults file. No production migration or automatic deployment is involved; fixture data remains until the disposable target is reset.
+- A scenario PASS is not full delivery or capacity qualification. Exact downstream delivery-ID replay, real clear/refire races, external queue/UI/transaction metrics and the old/new multi-hour campaign remain qualification work. UDP sends are not counted as acknowledged History writes.
+
 - Plans moved to `cmetech/oscar-plans` (OSC-358). `docs/superpowers/`, `.superpowers/` and `.planning/` are removed and archived at `archive/oscar-corrtest/`; `docs/superpowers/README.md` points there. Docs only; no build, runtime or deployment change.
 
 - The queue drain gate judges queues through scrape gaps (OSC-232). Under 100% CPU the taskmanager
