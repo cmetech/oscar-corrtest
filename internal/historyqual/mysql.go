@@ -62,6 +62,7 @@ func (b *boundedOutput) Write(p []byte) (int, error) {
 func (c *Collector) query(ctx context.Context, sql string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
+	// #nosec G204 -- Operator-selected mysql executable; fixed argument vector, no shell, private validated defaults file.
 	cmd := exec.CommandContext(ctx, c.options.Binary, "--defaults-file="+c.options.DefaultsFile, "--batch", "--raw", "--skip-column-names", "--skip-reconnect", "--connect-timeout=5", "--local-infile=0", "--init-command=", "--database=oscar")
 	cmd.Stdin = strings.NewReader(sql)
 	cmd.Stderr = io.Discard
@@ -168,6 +169,9 @@ func (c *Collector) Collect(ctx context.Context, p Plan) (Snapshot, error) {
 // SameDatabaseBoot uses server clock and integer uptime together. A persistent
 // UUID and increasing uptime alone cannot exclude a restart between observations.
 func SameDatabaseBoot(a, b DatabaseInfo) bool {
+	if a.Uptime > 3153600000 || b.Uptime > 3153600000 {
+		return false
+	} // Bound duration conversion to 100 years.
 	if a.Host != b.Host || a.ServerID != b.ServerID || a.ClearSchema != b.ClearSchema || a.Uptime < 5 || b.Uptime < 5 || a.ServerTime.IsZero() || b.ServerTime.IsZero() || b.ServerTime.Before(a.ServerTime) {
 		return false
 	}

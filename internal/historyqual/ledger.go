@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -37,6 +38,7 @@ func NewLedger(directory string, p Plan) (*Ledger, error) {
 		return nil, fmt.Errorf("evidence directory must be new")
 	}
 	raw, _ := json.Marshal(p)
+	// #nosec G304 -- Fixed filename in newly created operator-owned private directory; exclusive creation.
 	planFile, err := os.OpenFile(filepath.Join(directory, "plan.json"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return nil, err
@@ -47,26 +49,24 @@ func NewLedger(directory string, p Plan) (*Ledger, error) {
 	if writeErr != nil || syncErr != nil || closeErr != nil {
 		return nil, fmt.Errorf("cannot durably save qualification plan")
 	}
+	// #nosec G304 -- Fixed ledger filename in newly created private directory; exclusive creation.
 	file, err := os.OpenFile(filepath.Join(directory, "events.jsonl"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return nil, err
 	}
 	ledger := &Ledger{file: file}
 	if err := ledger.Append(Entry{Kind: "start", PlanDigest: planDigest(p)}); err != nil {
-		file.Close()
-		return nil, err
+		return nil, errors.Join(err, file.Close())
 	}
 	// Persist the new directory entries before granting a recorder to the sender.
+	// #nosec G304 -- Reopen newly created operator directory solely for durability sync.
 	dir, err := os.Open(directory)
 	if err != nil {
-		file.Close()
-		return nil, err
+		return nil, errors.Join(err, file.Close())
 	}
-	err = dir.Sync()
-	dir.Close()
+	err = errors.Join(dir.Sync(), dir.Close())
 	if err != nil {
-		file.Close()
-		return nil, err
+		return nil, errors.Join(err, file.Close())
 	}
 	return ledger, nil
 }
@@ -115,6 +115,7 @@ func privateFile(path string, maxSize int64) (*os.File, error) {
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > maxSize {
 		return nil, fmt.Errorf("evidence file must be private, regular and bounded")
 	}
+	// #nosec G304 -- Explicit operator evidence path validated above as private, regular and bounded.
 	return os.Open(path)
 }
 
@@ -127,7 +128,7 @@ func ReadLedger(directory string) (Plan, []Entry, error) {
 		return p, nil, err
 	}
 	data, err := io.ReadAll(io.LimitReader(f, (1<<20)+1))
-	f.Close()
+	err = errors.Join(err, f.Close())
 	if err != nil || len(data) > 1<<20 || strictJSON(data, &p) != nil || p.Validate() != nil {
 		return p, nil, fmt.Errorf("invalid saved plan")
 	}
@@ -175,6 +176,7 @@ func OpenObservationLedger(directory string) (*Ledger, Plan, error) {
 	if err != nil {
 		return nil, p, err
 	}
+	// #nosec G304 -- Append only to original validated private operator ledger; no create or truncate.
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0600)
 	if err != nil {
 		return nil, p, err

@@ -37,6 +37,7 @@ func WritePlan(path string, p Plan) error {
 	if err != nil {
 		return err
 	}
+	// #nosec G304 -- Explicit operator output path; exclusive creation and private mode prevent overwrite.
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return fmt.Errorf("cannot create new private plan")

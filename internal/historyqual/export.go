@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/cmetech/oscar-corrtest/internal/domain"
 	"github.com/cmetech/oscar-corrtest/internal/evidence"
@@ -23,7 +24,7 @@ func ExportQualification(ctx context.Context, directory, destination, version st
 		return report, evidence.Result{}, err
 	}
 	raw, err := io.ReadAll(io.LimitReader(file, maxLedgerBytes+1))
-	file.Close()
+	err = errors.Join(err, file.Close())
 	if err != nil || len(raw) > maxLedgerBytes {
 		return report, evidence.Result{}, fmt.Errorf("cannot read bounded evidence ledger")
 	}

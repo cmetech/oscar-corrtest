@@ -132,3 +132,10 @@ func TestDatabaseBootComparisonCoversLowUptimeAndStableElapsedTime(t *testing.T)
 		t.Fatal("ambiguous newly booted server accepted")
 	}
 }
+
+func TestBootProofRejectsOverflowingUptime(t *testing.T) {
+	a := historyqual.DatabaseInfo{Host: "lab", ServerID: "uuid", ServerTime: time.Now(), Uptime: ^uint64(0)}
+	if historyqual.SameDatabaseBoot(a, a) {
+		t.Fatal("overflowing uptime accepted")
+	}
+}
