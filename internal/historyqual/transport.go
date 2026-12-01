@@ -16,16 +16,17 @@ import (
 
 // Entry is the secret-free append-only operator evidence record.
 type Entry struct {
-	PlanDigest string    `json:"planDigest,omitempty"`
-	Sequence   int       `json:"sequence"`
-	At         time.Time `json:"at"`
-	Kind       string    `json:"kind"`
-	EventID    string    `json:"eventId,omitempty"`
-	Endpoint   string    `json:"endpoint,omitempty"`
-	Request    *Request  `json:"request,omitempty"`
-	StatusCode int       `json:"statusCode,omitempty"`
-	Outcome    string    `json:"outcome,omitempty"`
-	Snapshot   *Snapshot `json:"snapshot,omitempty"`
+	Database   *DatabaseInfo `json:"database,omitempty"`
+	PlanDigest string        `json:"planDigest,omitempty"`
+	Sequence   int           `json:"sequence"`
+	At         time.Time     `json:"at"`
+	Kind       string        `json:"kind"`
+	EventID    string        `json:"eventId,omitempty"`
+	Endpoint   string        `json:"endpoint,omitempty"`
+	Request    *Request      `json:"request,omitempty"`
+	StatusCode int           `json:"statusCode,omitempty"`
+	Outcome    string        `json:"outcome,omitempty"`
+	Snapshot   *Snapshot     `json:"snapshot,omitempty"`
 }
 type Recorder func(Entry) error
 
@@ -74,10 +75,10 @@ func (c *Ingress) Send(ctx context.Context, p Plan, e Event, record Recorder) er
 		return fmt.Errorf("event not in generated qualification plan")
 	}
 	request := e.Request(p)
-	return c.send(ctx, e.ID, "offer", request, record)
+	return c.send(ctx, e.ID, "offer", request, p.Start.Add(time.Duration(e.Send)*time.Second+2*time.Second), record)
 }
 
-func (c *Ingress) send(ctx context.Context, id, kind string, body Request, record Recorder) error {
+func (c *Ingress) send(ctx context.Context, id, kind string, body Request, latest time.Time, record Recorder) error {
 	raw, err := json.Marshal(body)
 	if err != nil {
 		return fmt.Errorf("cannot serialize qualification request")
@@ -92,6 +93,12 @@ func (c *Ingress) send(ctx context.Context, id, kind string, body Request, recor
 	request.Header.Set("User-Agent", "oscar-corrtest/history-qualify")
 	if err := record(Entry{At: time.Now().UTC(), Kind: kind, EventID: id, Endpoint: c.endpoint, Request: &body}); err != nil {
 		return err
+	}
+	if ctx.Err() != nil || time.Now().After(latest) || !time.Now().Before(body.EndsAt) {
+		if err := record(Entry{At: time.Now().UTC(), Kind: kind + "-result", EventID: id, Outcome: "not-sent"}); err != nil {
+			return err
+		}
+		return fmt.Errorf("recorded source missed pacing or validity window before network send")
 	}
 	response, err := c.client.Do(request)
 	outcome := Entry{At: time.Now().UTC(), Kind: kind + "-result", EventID: id, Outcome: "unknown"}

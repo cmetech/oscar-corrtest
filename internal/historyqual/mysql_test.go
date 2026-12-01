@@ -58,7 +58,7 @@ func TestCollectorPollPreservesFirstCompletedObservation(t *testing.T) {
 	os.WriteFile(defaults, []byte("[client]\n"), 0600)
 	p, _ := historyqual.Compile("run419", "lab", time.Now().UTC().Add(-time.Minute), 2, 15, 10)
 	ref := historyqual.EpisodeRef{Authority: "a", Episode: "e", Generation: 1, Variant: 1}
-	row := historyqual.ReceiptRow{Index: indexPointer(0), BindingIndex: indexPointer(0), MemberIndex: indexPointer(0), ReceiptID: "r", DeliveryID: "s", CallbackID: "c", CallbackSourceID: "s", BindingCallbackID: "c", MemberCallbackID: "c", Labels: p.Events[0].Request(p).Labels, NativeFingerprint: "fp", MemberFingerprint: "fp", NativeStart: p.Start, MemberStart: p.Start, AlertStart: p.Start, NativeState: "resolved", MemberState: "resolved", ReceiptState: "complete", Disposition: "guarded", LifecycleSeq: 1, MemberSeq: 1, EpisodeRef: ref, MemberRef: ref}
+	row := historyqual.ReceiptRow{ReceivedAt: p.Start, Index: indexPointer(0), BindingIndex: indexPointer(0), MemberIndex: indexPointer(0), ReceiptID: "r", DeliveryID: "s", CallbackID: "c", CallbackSourceID: "s", BindingCallbackID: "c", MemberCallbackID: "c", Labels: p.Events[0].Request(p).Labels, NativeFingerprint: "fp", MemberFingerprint: "fp", NativeStart: p.Start, MemberStart: p.Start, AlertStart: p.Start, NativeState: "resolved", MemberState: "resolved", ReceiptState: "complete", Disposition: "guarded", LifecycleSeq: 1, MemberSeq: 1, EpisodeRef: ref, MemberRef: ref}
 	raw, _ := json.Marshal(map[string]any{"kind": "receipt", "row": row})
 	os.WriteFile(filepath.Join(dir, "receipts"), append([]byte("{\"kind\":\"window\",\"rows\":1}\n"), raw...), 0600)
 	os.WriteFile(filepath.Join(dir, "histories"), []byte("{\"kind\":\"historyWindow\",\"rows\":0}\n"), 0600)

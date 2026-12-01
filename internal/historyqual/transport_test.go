@@ -60,3 +60,22 @@ func TestIngressRejectsRedirectAndUnpinnedResponse(t *testing.T) {
 		t.Fatal("insecure remote transport")
 	}
 }
+
+func TestIngressCannotSendAfterItsRecordedPacingWindow(t *testing.T) {
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("X-Oscar-Profile-Revision", oscar.OrdinaryProfileHash)
+		w.Write([]byte(`{"status":"ok"}`))
+	}))
+	defer server.Close()
+	p, _ := historyqual.Compile("run419", "lab", time.Now().UTC().Add(-5*time.Second), 2, 15, 10)
+	input, _ := historyqual.NewIngress(server.URL+"/api/v1/webhookreceiver/webhook/corrtest_ordinary_v1", "SECRET")
+	var entries []historyqual.Entry
+	if err := input.Send(context.Background(), p, p.Events[0], func(e historyqual.Entry) error { entries = append(entries, e); return nil }); err == nil || calls != 0 {
+		t.Fatal("late source reached network", calls, err)
+	}
+	if len(entries) != 2 || entries[1].Outcome != "not-sent" {
+		t.Fatal(entries)
+	}
+}

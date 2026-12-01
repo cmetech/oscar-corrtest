@@ -11,7 +11,7 @@ import (
 func TestReceiptDecodeRejectsTruncationAndPreservesPendingWithoutHighWater(t *testing.T) {
 	p, _ := historyqual.Compile("run419", "lab", time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), 2, 15, 10)
 	ref := historyqual.EpisodeRef{Authority: "a", Episode: "e", Generation: 1, Variant: 1}
-	row := historyqual.ReceiptRow{Index: indexPointer(0), BindingIndex: indexPointer(0), MemberIndex: indexPointer(0), ReceiptID: "r", DeliveryID: "s", CallbackID: "c", CallbackSourceID: "s", BindingCallbackID: "c", MemberCallbackID: "c", Labels: p.Events[0].Request(p).Labels, NativeFingerprint: "fp", MemberFingerprint: "fp", NativeStart: p.Start, MemberStart: p.Start, AlertStart: p.Start, NativeState: "resolved", MemberState: "resolved", ReceiptState: "pending", Disposition: "pending", LifecycleSeq: 1, MemberSeq: 1, EpisodeRef: ref, MemberRef: ref}
+	row := historyqual.ReceiptRow{ReceivedAt: p.Start, Index: indexPointer(0), BindingIndex: indexPointer(0), MemberIndex: indexPointer(0), ReceiptID: "r", DeliveryID: "s", CallbackID: "c", CallbackSourceID: "s", BindingCallbackID: "c", MemberCallbackID: "c", Labels: p.Events[0].Request(p).Labels, NativeFingerprint: "fp", MemberFingerprint: "fp", NativeStart: p.Start, MemberStart: p.Start, AlertStart: p.Start, NativeState: "resolved", MemberState: "resolved", ReceiptState: "pending", Disposition: "pending", LifecycleSeq: 1, MemberSeq: 1, EpisodeRef: ref, MemberRef: ref}
 	raw, _ := json.Marshal(map[string]any{"kind": "receipt", "row": row})
 	input := "{\"kind\":\"window\",\"rows\":1}\n" + string(raw) + "\n"
 	facts, err := historyqual.DecodeReceipts(p, strings.NewReader(input), p.Start.Add(time.Second), 100)

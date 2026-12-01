@@ -12,9 +12,9 @@ func TestReceiptAttributionRequiresExactOwnedCallbackBinding(t *testing.T) {
 	p, _ := historyqual.Compile("run419", "lab", time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), 2, 15, 10)
 	req := p.Events[0].Request(p)
 	ref := historyqual.EpisodeRef{Authority: "a", Episode: "e", Generation: 1, Variant: 1}
-	row := historyqual.ReceiptRow{LifecycleSeq: 1, MemberSeq: 1, EpisodeRef: ref, MemberRef: ref, ReceiptID: "history-receipt", DeliveryID: "source-delivery", CallbackID: "native-callback", CallbackSourceID: "source-delivery", BindingCallbackID: "native-callback", MemberCallbackID: "native-callback", Index: indexPointer(0), BindingIndex: indexPointer(0), MemberIndex: indexPointer(0), Labels: req.Labels, NativeFingerprint: "abc", MemberFingerprint: "abc", NativeStart: req.StartsAt, MemberStart: req.StartsAt, AlertStart: req.StartsAt, NativeState: "resolved", MemberState: "resolved", ReceiptState: "complete", Disposition: "guarded"}
+	row := historyqual.ReceiptRow{ReceivedAt: p.Start, LifecycleSeq: 1, MemberSeq: 1, EpisodeRef: ref, MemberRef: ref, ReceiptID: "history-receipt", DeliveryID: "source-delivery", CallbackID: "native-callback", CallbackSourceID: "source-delivery", BindingCallbackID: "native-callback", MemberCallbackID: "native-callback", Index: indexPointer(0), BindingIndex: indexPointer(0), MemberIndex: indexPointer(0), Labels: req.Labels, NativeFingerprint: "abc", MemberFingerprint: "abc", NativeStart: req.StartsAt, MemberStart: req.StartsAt, AlertStart: req.StartsAt, NativeState: "resolved", MemberState: "resolved", ReceiptState: "complete", Disposition: "guarded"}
 	receipt, owned, err := historyqual.AttributeReceipt(p, row, p.Start.Add(time.Second))
-	if err != nil || !owned || receipt.HistoryID != "" || receipt.Disposition != "guarded" {
+	if err != nil || !owned || receipt.HistoryID != "" || receipt.Disposition != "guarded" || receipt.Proof == nil || !receipt.ReceivedAt.Equal(p.Start) {
 		t.Fatal(receipt, owned, err)
 	}
 	row.MemberSeq = 2

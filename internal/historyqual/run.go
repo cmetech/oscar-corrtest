@@ -76,8 +76,14 @@ func RunQualification(ctx context.Context, options RunOptions) (runErr error) {
 			runErr = err
 		}
 	}()
+	if err := ledger.Append(Entry{Kind: "cleanup-responsibility", Outcome: "external"}); err != nil {
+		return err
+	}
 	baseline, err := options.Observer.Inspect(ctx)
 	if err != nil {
+		return err
+	}
+	if err := ledger.Append(Entry{Kind: "database-preflight", Database: &baseline}); err != nil {
 		return err
 	}
 	var latest Snapshot
@@ -152,6 +158,12 @@ func RunQualification(ctx context.Context, options RunOptions) (runErr error) {
 			if err := observe(true); err != nil {
 				return err
 			}
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if now().After(deadline.Add(2*time.Second)) || !now().Before(event.Request(p).EndsAt) {
+			return fmt.Errorf("final observation missed source pacing or validity window")
 		}
 		if err := options.Input.Send(ctx, p, event, ledger.Append); err != nil {
 			return err

@@ -14,8 +14,8 @@ func ReceiptSQL(p Plan, until time.Time, limit int) (string, error) {
 	}
 	// Identity was restricted to alphanumeric/underscore/hyphen by Validate;
 	// timestamps and limits are generated here, never arbitrary SQL input.
-	window := fmt.Sprintf("SELECT id,delivery_id,native_binding,history_id,state,disposition FROM AM_AlertHistoryWriteReceipt FORCE INDEX (ix_AM_AlertHistoryWriteReceipt_created_at) WHERE created_at >= '%s' AND created_at <= '%s' ORDER BY created_at,id LIMIT %d", p.Start.Add(-time.Minute).UTC().Format("2006-01-02 15:04:05.000000"), until.UTC().Format("2006-01-02 15:04:05.000000"), limit+1)
-	fields := []string{"'receiptId',CAST(r.id AS CHAR)", "'deliveryId',r.delivery_id", "'callbackId',c.delivery_id", "'callbackSourceId',c.source_delivery_id", "'index',c.member_index", "'receiptState',r.state", "'disposition',r.disposition", "'historyId',COALESCE(r.history_id,'')"}
+	window := fmt.Sprintf("SELECT id,delivery_id,native_binding,history_id,state,disposition,created_at,admitted_at FROM AM_AlertHistoryWriteReceipt FORCE INDEX (ix_AM_AlertHistoryWriteReceipt_created_at) WHERE created_at >= '%s' AND created_at <= '%s' ORDER BY created_at,id LIMIT %d", p.Start.Add(-time.Minute).UTC().Format("2006-01-02 15:04:05.000000"), until.UTC().Format("2006-01-02 15:04:05.000000"), limit+1)
+	fields := []string{"'receivedAt',DATE_FORMAT(c.received_at,'%Y-%m-%dT%H:%i:%s.%fZ')", "'createdAt',DATE_FORMAT(r.created_at,'%Y-%m-%dT%H:%i:%s.%fZ')", "'admittedAt',DATE_FORMAT(r.admitted_at,'%Y-%m-%dT%H:%i:%s.%fZ')", "'receiptId',CAST(r.id AS CHAR)", "'deliveryId',r.delivery_id", "'callbackId',c.delivery_id", "'callbackSourceId',c.source_delivery_id", "'index',c.member_index", "'receiptState',r.state", "'disposition',r.disposition", "'historyId',COALESCE(r.history_id,'')"}
 	binding := func(path string) string { return "JSON_EXTRACT(r.native_binding,'$." + path + "')" }
 	member := func(path string) string {
 		return "JSON_EXTRACT(CONVERT(b.body USING utf8mb4),CONCAT('$.oscarNativeDeliveries[',c.member_index,']." + path + "'))"

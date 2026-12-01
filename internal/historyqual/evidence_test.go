@@ -227,12 +227,19 @@ func TestDelayedProblemOraclePreservesRealRefire(t *testing.T) {
 		}
 		s.Histories = append(s.Histories, h)
 		s.Receipts = append(s.Receipts, historyqual.Receipt{ID: id + "-r", CallbackID: id + "-c", Source: h.Source, NativeFingerprint: fp, NativeStart: req.StartsAt, NativeState: "firing", State: "complete", Disposition: "created", HistoryID: id})
-		s.Pairs = append(s.Pairs, historyqual.Pair{HistoryID: id, Fingerprint: fp, Start: req.StartsAt})
+		if index != 1 {
+			s.Pairs = append(s.Pairs, historyqual.Pair{HistoryID: id, Fingerprint: fp, Start: req.StartsAt})
+		}
 		index++
 	}
 	if got := historyqual.AssessCase(p, "delayed", s); got.Verdict != "PASS" {
 		t.Fatal(got)
 	}
+	s.Pairs = append(s.Pairs, historyqual.Pair{HistoryID: s.Histories[1].ID, Fingerprint: s.Receipts[1].NativeFingerprint, Start: s.Receipts[1].NativeStart})
+	if got := historyqual.AssessCase(p, "delayed", s); got.Verdict != "FAIL" {
+		t.Fatal("born-cleared problem incorrectly retained occurrence pair", got)
+	}
+	s.Pairs = s.Pairs[:len(s.Pairs)-1]
 	s.Histories[2].Status = "resolved"
 	if got := historyqual.AssessCase(p, "delayed", s); got.Verdict != "FAIL" {
 		t.Fatal("genuine refire incorrectly resolved", got)
@@ -310,7 +317,9 @@ func TestSegmentBoundariesPreserveRebootInterruptionAndUnknownClock(t *testing.T
 					h.ResolutionSource = reason
 				}
 				s.Receipts = append(s.Receipts, historyqual.Receipt{ID: e.ID, CallbackID: e.ID + "-c", Source: source, NativeFingerprint: fp, NativeStart: req.StartsAt, NativeState: "firing", State: "complete", Disposition: "updated", HistoryID: id})
-				s.Pairs = append(s.Pairs, historyqual.Pair{HistoryID: id, Fingerprint: fp, Start: req.StartsAt})
+				if !(tc.name == "reboot" && g == 2) {
+					s.Pairs = append(s.Pairs, historyqual.Pair{HistoryID: id, Fingerprint: fp, Start: req.StartsAt})
+				}
 				i++
 			}
 			if got := historyqual.AssessCase(p, tc.name, s); got.Verdict != "PASS" {

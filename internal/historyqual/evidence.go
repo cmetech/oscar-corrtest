@@ -19,18 +19,22 @@ func (r EpisodeRef) valid() bool {
 }
 
 type Receipt struct {
-	LifecycleSeq      uint64     `json:"lifecycleSeq"`
-	EpisodeRef        EpisodeRef `json:"episodeRef"`
-	ID                string     `json:"id"`
-	CallbackID        string     `json:"callbackId"`
-	Source            string     `json:"source"`
-	NativeFingerprint string     `json:"nativeFingerprint"`
-	NativeStart       time.Time  `json:"nativeStart"`
-	NativeState       string     `json:"nativeState"`
-	State             string     `json:"state"`
-	Disposition       string     `json:"disposition"`
-	HistoryID         string     `json:"historyId"`
-	ObservedAt        time.Time  `json:"observedAt"`
+	ReceivedAt        time.Time   `json:"receivedAt"`
+	CreatedAt         time.Time   `json:"createdAt"`
+	AdmittedAt        time.Time   `json:"admittedAt"`
+	Proof             *ReceiptRow `json:"proof"`
+	LifecycleSeq      uint64      `json:"lifecycleSeq"`
+	EpisodeRef        EpisodeRef  `json:"episodeRef"`
+	ID                string      `json:"id"`
+	CallbackID        string      `json:"callbackId"`
+	Source            string      `json:"source"`
+	NativeFingerprint string      `json:"nativeFingerprint"`
+	NativeStart       time.Time   `json:"nativeStart"`
+	NativeState       string      `json:"nativeState"`
+	State             string      `json:"state"`
+	Disposition       string      `json:"disposition"`
+	HistoryID         string      `json:"historyId"`
+	ObservedAt        time.Time   `json:"observedAt"`
 }
 
 func smokeMembers(p Plan, receipts []Receipt) (first, terminal, next *Receipt) {

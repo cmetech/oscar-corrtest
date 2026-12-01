@@ -22,6 +22,7 @@ func assessSegments(p Plan, name string, s Snapshot, groups []int, resolved map[
 	historySources := map[string]string{}
 	nativeSources := map[string]string{}
 	expectedPairs := map[string]bool{}
+	receiptPairs := map[string]bool{}
 	caseSources := map[string]bool{}
 	receiptIDs := map[string]bool{}
 	for _, r := range s.Receipts {
@@ -47,7 +48,13 @@ func assessSegments(p Plan, name string, s Snapshot, groups []int, resolved map[
 				return result("FAIL", "source native fingerprint changed")
 			}
 			nativeSources[source] = r.NativeFingerprint
-			expectedPairs[fmt.Sprintf("%s/%s/%d", r.HistoryID, r.NativeFingerprint, r.NativeStart.UnixNano())] = true
+			key := fmt.Sprintf("%s/%s/%d", r.HistoryID, r.NativeFingerprint, r.NativeStart.UnixNano())
+			receiptPairs[key] = true
+			// G8 born-cleared problems intentionally have no occurrence-gate pair.
+			bornCleared := (name == "delayed" && groups[i] == 1) || (name == "reboot" && groups[i] == 2)
+			if !bornCleared {
+				expectedPairs[key] = true
+			}
 		}
 		if found == "" {
 			return result("INCONCLUSIVE", "missing completed fresh source pair")
@@ -88,7 +95,7 @@ func assessSegments(p Plan, name string, s Snapshot, groups []int, resolved map[
 	for _, r := range s.Receipts {
 		if caseSources[r.Source] && r.State == "complete" && r.NativeState == "firing" && r.HistoryID != "" {
 			key := fmt.Sprintf("%s/%s/%d", r.HistoryID, r.NativeFingerprint, r.NativeStart.UnixNano())
-			if !expectedPairs[key] {
+			if !receiptPairs[key] {
 				return result("FAIL", "unexpected committed source pair")
 			}
 		}

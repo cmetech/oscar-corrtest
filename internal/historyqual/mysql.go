@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"time"
 )
@@ -151,7 +152,7 @@ func (c *Collector) Collect(ctx context.Context, p Plan) (Snapshot, error) {
 		fact := receipts[i]
 		if prior, ok := c.firstComplete[fact.ID]; ok {
 			fact.ObservedAt = prior.ObservedAt
-			if fact != prior {
+			if !reflect.DeepEqual(fact, prior) {
 				return bad(fmt.Errorf("completed receipt facts changed between collections"))
 			}
 			receipts[i] = fact
