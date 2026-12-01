@@ -1,0 +1,131 @@
+package historyqual_test
+
+import (
+	"fmt"
+	"github.com/cmetech/oscar-corrtest/internal/historyqual"
+	"testing"
+	"time"
+)
+
+// AC-2/5: HTTP success or coalesced native pairs cannot prove repeated writes.
+func TestSmokeRequiresFiringThenTerminalThenDistinctNativePair(t *testing.T) {
+	p, _ := historyqual.Compile("run419", "lab", time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), 2, 15, 10)
+	source := p.Events[0].Request(p).Labels["oscar_test_event_id"]
+	first := historyqual.Receipt{ID: "receipt-a", CallbackID: "callback-a", Source: source, NativeFingerprint: "native-a", NativeStart: p.Start, NativeState: "firing", State: "complete", Disposition: "created", HistoryID: "history-a", ObservedAt: p.Start.Add(time.Second)}
+	terminal := first
+	terminal.ID = "receipt-b"
+	terminal.CallbackID = "callback-b"
+	terminal.NativeState = "resolved"
+	terminal.Disposition = "guarded"
+	terminal.HistoryID = ""
+	terminal.ObservedAt = p.Start.Add(11 * time.Second)
+	next := first
+	next.ID = "receipt-c"
+	next.CallbackID = "callback-c"
+	next.NativeStart = p.Start.Add(15 * time.Second)
+	next.Disposition = "updated"
+	next.ObservedAt = p.Start.Add(16 * time.Second)
+	if historyqual.ProveSmoke(p, []historyqual.Receipt{first, terminal, next}) != nil {
+		t.Fatal("actual distinct pair rejected")
+	}
+	if historyqual.ProveSmoke(p, []historyqual.Receipt{first, next}) == nil {
+		t.Fatal("missing terminal predecessor accepted")
+	}
+	next.NativeStart = first.NativeStart
+	if historyqual.ProveSmoke(p, []historyqual.Receipt{first, terminal, next}) == nil {
+		t.Fatal("coalesced source counted as fresh")
+	}
+	first.State = "pending"
+	if historyqual.ProveSmoke(p, []historyqual.Receipt{first, terminal}) == nil {
+		t.Fatal("pending receipt counted as completed")
+	}
+}
+
+// AC-2: old per-clear storage is a behavioral FAIL, whereas absent receipt facts
+// are INCONCLUSIVE; neither is hidden behind a successful source send.
+func TestCompatibleOracleSeparatesBaselineGrowthFromMissingEvidence(t *testing.T) {
+	p, _ := historyqual.Compile("run419", "lab", time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), 2, 15, 10)
+	source := p.Events[0].Request(p).Labels["oscar_test_event_id"]
+	snapshot := historyqual.Snapshot{RunID: p.RunID, Target: p.Target, SchemaClearSegments: true,
+		Receipts: []historyqual.Receipt{
+			{ID: "a", CallbackID: "ca", Source: source, NativeFingerprint: "fp", NativeStart: p.Start, NativeState: "firing", State: "complete", Disposition: "created", HistoryID: "h"},
+			{ID: "b", CallbackID: "cb", Source: source, NativeFingerprint: "fp", NativeStart: p.Start.Add(15 * time.Second), NativeState: "firing", State: "complete", Disposition: "updated", HistoryID: "h"},
+		},
+		Histories: []historyqual.History{{ID: "h", Source: source, Fingerprint: "history-fp", Status: "resolved", Clear: true, DistinctCount: 2, First: p.Start, Last: p.Start.Add(15 * time.Second), Uptime: "2500"}},
+		Pairs:     []historyqual.Pair{{HistoryID: "h", Fingerprint: "fp", Start: p.Start}, {HistoryID: "h", Fingerprint: "fp", Start: p.Start.Add(15 * time.Second)}},
+	}
+	if got := historyqual.AssessCase(p, "compatible", snapshot); got.Verdict != "PASS" {
+		t.Fatal(got)
+	}
+	baseline := snapshot
+	baseline.SchemaClearSegments = false
+	baseline.Histories = append([]historyqual.History{}, snapshot.Histories...)
+	baseline.Histories = append(baseline.Histories, historyqual.History{ID: "h2", Source: source, Fingerprint: "history-fp", Status: "resolved", Clear: true})
+	if got := historyqual.AssessCase(p, "compatible", baseline); got.Verdict != "FAIL" {
+		t.Fatal("baseline row growth not exposed", got)
+	}
+	snapshot.Receipts = snapshot.Receipts[:1]
+	if got := historyqual.AssessCase(p, "compatible", snapshot); got.Verdict != "INCONCLUSIVE" {
+		t.Fatal("missing receipt falsely passed", got)
+	}
+}
+
+func TestCompatibleOracleRequiresSameHistoryLinkAndLatestDeviceClock(t *testing.T) {
+	p, _ := historyqual.Compile("run419", "lab", time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), 2, 15, 10)
+	source := p.Events[0].Request(p).Labels["oscar_test_event_id"]
+	s := historyqual.Snapshot{RunID: p.RunID, Target: p.Target, SchemaClearSegments: true,
+		Receipts: []historyqual.Receipt{
+			{ID: "a", CallbackID: "ca", Source: source, NativeFingerprint: "fp", NativeStart: p.Start, NativeState: "firing", State: "complete", Disposition: "created", HistoryID: "h"},
+			{ID: "b", CallbackID: "cb", Source: source, NativeFingerprint: "fp", NativeStart: p.Start.Add(15 * time.Second), NativeState: "firing", State: "complete", Disposition: "updated", HistoryID: "missing-h"}},
+		Histories: []historyqual.History{{ID: "h", Source: source, Status: "resolved", Clear: true, DistinctCount: 2, First: p.Start, Last: p.Start.Add(15 * time.Second), Uptime: "2500"}},
+		Pairs:     []historyqual.Pair{{HistoryID: "h", Fingerprint: "fp", Start: p.Start}, {HistoryID: "missing-h", Fingerprint: "fp", Start: p.Start.Add(15 * time.Second)}}}
+	if got := historyqual.AssessCase(p, "compatible", s); got.Verdict == "PASS" {
+		t.Fatal("unobserved History target accepted", got)
+	}
+	s.Receipts[1].HistoryID = "h"
+	s.Pairs[1].HistoryID = "h"
+	s.Histories[0].Uptime = "1000"
+	if got := historyqual.AssessCase(p, "compatible", s); got.Verdict != "FAIL" {
+		t.Fatal("stale device clock not rejected", got)
+	}
+}
+
+func TestSmokeKeepsFirstObservedCompletionAcrossRepeatedPolls(t *testing.T) {
+	p, _ := historyqual.Compile("run419", "lab", time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), 2, 15, 10)
+	source := p.Events[0].Request(p).Labels["oscar_test_event_id"]
+	first := historyqual.Receipt{ID: "a", CallbackID: "ca", Source: source, NativeFingerprint: "fp", NativeStart: p.Start, NativeState: "firing", State: "complete", Disposition: "created", HistoryID: "h", ObservedAt: p.Start.Add(time.Second)}
+	terminal := first
+	terminal.ID = "b"
+	terminal.CallbackID = "cb"
+	terminal.NativeState = "resolved"
+	terminal.ObservedAt = p.Start.Add(11 * time.Second)
+	next := first
+	next.ID = "c"
+	next.CallbackID = "cc"
+	next.NativeStart = p.Start.Add(15 * time.Second)
+	next.ObservedAt = p.Start.Add(16 * time.Second)
+	late := first
+	late.ID = "d"
+	late.CallbackID = "cd"
+	late.ObservedAt = p.Start.Add(30 * time.Second)
+	if err := historyqual.ProveSmoke(p, []historyqual.Receipt{first, terminal, next, late}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCompatibleOracleRejectsUnexpectedCommittedNativePair(t *testing.T) {
+	p, _ := historyqual.Compile("run419", "lab", time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), 2, 15, 10)
+	source := p.Events[0].Request(p).Labels["oscar_test_event_id"]
+	s := historyqual.Snapshot{RunID: p.RunID, Target: p.Target, SchemaClearSegments: true, Histories: []historyqual.History{{ID: "h", Source: source, Status: "resolved", Clear: true, DistinctCount: 2, First: p.Start, Last: p.Start.Add(15 * time.Second), Uptime: "2500"}}}
+	for i, offset := range []int{0, 15, 30} {
+		s.Receipts = append(s.Receipts, historyqual.Receipt{ID: fmt.Sprint(i), CallbackID: fmt.Sprint("c", i), Source: source, NativeFingerprint: "fp", NativeStart: p.Start.Add(time.Duration(offset) * time.Second), NativeState: "firing", State: "complete", Disposition: "updated", HistoryID: "h"})
+		s.Pairs = append(s.Pairs, historyqual.Pair{HistoryID: "h", Fingerprint: "fp", Start: p.Start.Add(time.Duration(offset) * time.Second)})
+	}
+	if got := historyqual.AssessCase(p, "compatible", s); got.Verdict == "PASS" {
+		t.Fatal("unexpected admitted pair passed", got)
+	}
+	s.Receipts = s.Receipts[:2]
+	if got := historyqual.AssessCase(p, "compatible", s); got.Verdict == "PASS" {
+		t.Fatal("unexpected stored pair passed", got)
+	}
+}
