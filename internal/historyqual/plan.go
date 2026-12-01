@@ -117,6 +117,10 @@ func Compile(runID, target string, start time.Time, repeats, spacing, validity i
 		{Source: "clear", Clear: true, At: 10, Send: 10, Uptime: uptime(1000)},
 		{Source: "clear", Clear: true, At: 5, Send: 10 + spacing, Uptime: uptime(900)},
 	})
+	addCase("equal-clock", []Event{
+		{Source: "clear", Clear: true, At: 0, Send: 0, Uptime: uptime(1000)},
+		{Source: "clear", Clear: true, At: spacing, Send: spacing, Uptime: uptime(1000)},
+	})
 	addCase("unknown-clock", []Event{
 		{Source: "clear", Clear: true, At: 0, Send: 0},
 		{Source: "clear", Clear: true, At: spacing, Send: spacing},

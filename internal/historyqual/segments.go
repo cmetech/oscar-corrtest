@@ -76,6 +76,23 @@ func assessSegments(p Plan, name string, s Snapshot, groups []int, resolved map[
 			historySources[h.Source] = h.Fingerprint
 		}
 	}
+	for _, values := range []map[string]string{historySources, nativeSources} {
+		unique := map[string]bool{}
+		for _, fp := range values {
+			if fp == "" || unique[fp] {
+				return result("FAIL", "problem and clear fingerprint identity collapsed")
+			}
+			unique[fp] = true
+		}
+	}
+	for _, r := range s.Receipts {
+		if caseSources[r.Source] && r.State == "complete" && r.NativeState == "firing" && r.HistoryID != "" {
+			key := fmt.Sprintf("%s/%s/%d", r.HistoryID, r.NativeFingerprint, r.NativeStart.UnixNano())
+			if !expectedPairs[key] {
+				return result("FAIL", "unexpected committed source pair")
+			}
+		}
+	}
 	if len(owned) > len(ids) {
 		return result("FAIL", "unexpected additional History rows")
 	}
@@ -122,6 +139,13 @@ func assessSegments(p Plan, name string, s Snapshot, groups []int, resolved map[
 				return result("FAIL", "clear segment clocks, state or distinct count differ")
 			}
 		} else {
+			expectedUp := ""
+			if last.Uptime != nil {
+				expectedUp = strconv.FormatInt(*last.Uptime, 10)
+			}
+			if h.Uptime != expectedUp {
+				return result("FAIL", "problem device clock differs from offered evidence")
+			}
 			reason := resolved[group]
 			if h.Clear || (reason == "" && h.Status != "firing") || (reason != "" && (h.Status != "resolved" || h.ResolutionSource != reason)) {
 				return result("FAIL", "problem lifecycle or resolution authority differs")

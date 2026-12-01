@@ -55,12 +55,14 @@ func HistorySQL(p Plan, clearSchema bool, limit int) (string, error) {
 		return "(SELECT l.Value FROM AM_AlertHistoryLabel l WHERE l.AlertHistoryID=h.ID AND BINARY l.Label='" + name + "')"
 	}
 	stamp := func(expr string) string { return "DATE_FORMAT(" + expr + ",'%Y-%m-%dT%H:%i:%s.%fZ')" }
+	evidenceClock := "NULL"
 	count := "0"
 	if clearSchema {
 		count = "h.clear_distinct_count"
+		evidenceClock = stamp("h.clear_evidence_created_at")
 	}
 	return "SET SESSION time_zone='+00:00';\nSTART TRANSACTION READ ONLY;\n" +
 		"SELECT /*+ MAX_EXECUTION_TIME(5000) */ JSON_OBJECT('kind','historyWindow','rows',COUNT(*)) FROM (" + owned + ") ids;\n" +
-		"SELECT /*+ MAX_EXECUTION_TIME(5000) */ JSON_OBJECT('kind','history','row',JSON_OBJECT('id',h.ID,'source'," + label("oscar_test_event_id") + ",'fingerprint',h.fingerprint,'status',h.status,'resolutionSource',COALESCE(h.resolution_source,''),'clear',IF(h.resolution_source='self_clear',CAST('true' AS JSON),CAST('false' AS JSON)),'distinctCount'," + count + ",'first'," + stamp("h.first_occurrence") + ",'last'," + stamp("COALESCE(h.last_received_occurrence,h.last_occurrence)") + ",'uptime',COALESCE(" + label("sysuptimeinstance") + ",''))) FROM (" + owned + ") ids JOIN AM_AlertHistory h ON h.ID=ids.ID ORDER BY h.ID;\n" +
+		"SELECT /*+ MAX_EXECUTION_TIME(5000) */ JSON_OBJECT('kind','history','row',JSON_OBJECT('id',h.ID,'source'," + label("oscar_test_event_id") + ",'fingerprint',h.fingerprint,'status',h.status,'resolutionSource',COALESCE(h.resolution_source,''),'clear',IF(h.resolution_source='self_clear',CAST('true' AS JSON),CAST('false' AS JSON)),'clearEvidenceCreatedAt'," + evidenceClock + ",'distinctCount'," + count + ",'first'," + stamp("h.first_occurrence") + ",'last'," + stamp("COALESCE(h.last_received_occurrence,h.last_occurrence)") + ",'uptime',COALESCE(" + label("sysuptimeinstance") + ",''))) FROM (" + owned + ") ids JOIN AM_AlertHistory h ON h.ID=ids.ID ORDER BY h.ID;\n" +
 		"SELECT /*+ MAX_EXECUTION_TIME(5000) */ JSON_OBJECT('kind','pair','row',JSON_OBJECT('historyId',d.AlertHistoryID,'fingerprint',d.am_fingerprint,'start'," + stamp("d.starts_at") + ")) FROM (" + owned + ") ids JOIN AM_AlertHistoryDelivery d ON d.AlertHistoryID=ids.ID ORDER BY d.AlertHistoryID,d.am_fingerprint,d.starts_at LIMIT 50001;\nROLLBACK;\n", nil
 }

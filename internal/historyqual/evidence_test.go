@@ -242,4 +242,139 @@ func TestDelayedProblemOraclePreservesRealRefire(t *testing.T) {
 	if got := historyqual.AssessCase(p, "delayed", s); got.Verdict != "FAIL" {
 		t.Fatal("manual cleanup substituted for late pairing", got)
 	}
+	s.Histories[1].ResolutionSource = "trap_correlation_late"
+	s.Histories[1].Uptime = ""
+	if got := historyqual.AssessCase(p, "delayed", s); got.Verdict == "PASS" {
+		t.Fatal("missing problem device clock accepted", got)
+	}
+	s.Histories[1].Uptime = "900"
+	for i := range s.Histories {
+		s.Histories[i].Fingerprint = "same"
+	}
+	for i := range s.Receipts {
+		s.Receipts[i].NativeFingerprint = "same"
+	}
+	for i := range s.Pairs {
+		s.Pairs[i].Fingerprint = "same"
+	}
+	if got := historyqual.AssessCase(p, "delayed", s); got.Verdict == "PASS" {
+		t.Fatal("clear and problem identity collision accepted", got)
+	}
+}
+
+func TestSegmentBoundariesPreserveRebootInterruptionAndUnknownClock(t *testing.T) {
+	p, _ := historyqual.Compile("run419", "lab", time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), 2, 15, 10)
+	cases := []struct {
+		name     string
+		groups   []int
+		resolved map[int]string
+	}{
+		{"reboot", []int{0, 1, 2, 3}, map[int]string{2: "trap_correlation_late"}},
+		{"interrupted", []int{0, 1, 2}, map[int]string{1: "trap_correlation_late"}},
+		{"older-clear", []int{0, 1}, nil},
+		{"unknown-clock", []int{0, 0, 1}, nil},
+		{"equal-clock", []int{0, 0}, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := historyqual.Snapshot{RunID: p.RunID, Target: p.Target, SchemaClearSegments: true}
+			histories := map[int]int{}
+			i := 0
+			for _, e := range p.Events {
+				if e.Case != tc.name {
+					continue
+				}
+				g := tc.groups[i]
+				req := e.Request(p)
+				id := fmt.Sprint("h", g)
+				source := req.Labels["oscar_test_event_id"]
+				fp := e.Source + "-fp"
+				hindex, exists := histories[g]
+				if !exists {
+					hindex = len(s.Histories)
+					histories[g] = hindex
+					s.Histories = append(s.Histories, historyqual.History{ID: id, Source: source, Fingerprint: fp, First: req.StartsAt, Status: "firing"})
+				}
+				h := &s.Histories[hindex]
+				h.Last = req.StartsAt
+				if e.Uptime != nil {
+					h.Uptime = fmt.Sprint(*e.Uptime)
+				}
+				if e.Clear {
+					h.Clear = true
+					h.Status = "resolved"
+					h.DistinctCount++
+					h.ResolutionSource = "self_clear"
+				} else if reason := tc.resolved[g]; reason != "" {
+					h.Status = "resolved"
+					h.ResolutionSource = reason
+				}
+				s.Receipts = append(s.Receipts, historyqual.Receipt{ID: e.ID, CallbackID: e.ID + "-c", Source: source, NativeFingerprint: fp, NativeStart: req.StartsAt, NativeState: "firing", State: "complete", Disposition: "updated", HistoryID: id})
+				s.Pairs = append(s.Pairs, historyqual.Pair{HistoryID: id, Fingerprint: fp, Start: req.StartsAt})
+				i++
+			}
+			if got := historyqual.AssessCase(p, tc.name, s); got.Verdict != "PASS" {
+				t.Fatal(got)
+			}
+			s.Histories = s.Histories[:len(s.Histories)-1]
+			if got := historyqual.AssessCase(p, tc.name, s); got.Verdict == "PASS" {
+				t.Fatal("missing boundary evidence passed", got)
+			}
+		})
+	}
+}
+
+func TestEchoOracleNeedsActualDispositionAndUnchangedCheckpoint(t *testing.T) {
+	p, _ := historyqual.Compile("run419", "lab", time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), 2, 15, 10)
+	for _, name := range []string{"receipt-echo", "stale-echo"} {
+		t.Run(name, func(t *testing.T) {
+			var event historyqual.Event
+			for _, e := range p.Events {
+				if e.Case == name {
+					event = e
+					break
+				}
+			}
+			req := event.Request(p)
+			source := req.Labels["oscar_test_event_id"]
+			h := historyqual.History{ID: "h", Source: source, Fingerprint: "hf", Status: "resolved", Clear: event.Clear, DistinctCount: 1, First: req.StartsAt, Last: req.StartsAt}
+			firing := historyqual.Receipt{ID: "f", CallbackID: "cf", Source: source, NativeFingerprint: "fp", NativeStart: req.StartsAt, NativeState: "firing", State: "complete", Disposition: "created", HistoryID: "h"}
+			before := historyqual.Snapshot{RunID: p.RunID, Target: p.Target, SchemaClearSegments: true, Histories: []historyqual.History{h}, Receipts: []historyqual.Receipt{firing}}
+			before.Pairs = []historyqual.Pair{{HistoryID: "h", Fingerprint: "fp", Start: req.StartsAt}}
+			if name == "stale-echo" {
+				before.Histories[0].ResolutionSource = "trap_correlation_late"
+				for _, e := range p.Events {
+					if e.Case == name && e.Clear {
+						clear := e.Request(p)
+						before.Histories = append(before.Histories, historyqual.History{ID: "hc", Source: clear.Labels["oscar_test_event_id"], Fingerprint: "clear-hf", Status: "resolved", Clear: true, DistinctCount: 1, First: clear.StartsAt, Last: clear.StartsAt})
+						before.Receipts = append(before.Receipts, historyqual.Receipt{ID: "clear", CallbackID: "cclear", Source: clear.Labels["oscar_test_event_id"], NativeFingerprint: "clear-fp", NativeStart: clear.StartsAt, NativeState: "firing", State: "complete", Disposition: "created", HistoryID: "hc"})
+						before.Pairs = append(before.Pairs, historyqual.Pair{HistoryID: "hc", Fingerprint: "clear-fp", Start: clear.StartsAt})
+					}
+				}
+			}
+			after := before
+			after.Histories = append([]historyqual.History{}, before.Histories...)
+			echo := firing
+			echo.ID = "echo"
+			echo.CallbackID = "cecho"
+			echo.HistoryID = ""
+			echo.Disposition = "receipt_echo_guarded"
+			if name == "stale-echo" {
+				echo.Disposition = "stale_echo_guarded"
+			}
+			after.Receipts = append(append([]historyqual.Receipt{}, before.Receipts...), echo)
+			if got := historyqual.AssessEcho(p, name, before, after); got.Verdict != "PASS" {
+				t.Fatal(got)
+			}
+			after.Receipts = after.Receipts[:len(before.Receipts)]
+			if got := historyqual.AssessEcho(p, name, before, after); got.Verdict != "INCONCLUSIVE" {
+				t.Fatal("unobserved echo branch passed", got)
+			}
+			after.Receipts = append(after.Receipts, echo)
+			after.Histories[0].DistinctCount++
+			if got := historyqual.AssessEcho(p, name, before, after); got.Verdict != "FAIL" {
+				t.Fatal("echo changed immutable checkpoint", got)
+			}
+		})
+	}
 }

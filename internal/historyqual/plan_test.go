@@ -99,3 +99,19 @@ func TestCompileNormalizesAnchorToDatabaseRepresentableWholeSecond(t *testing.T)
 		t.Fatal(err)
 	}
 }
+
+func TestEqualUptimeCaseHasFreshWallTimesAndStableDeviceClock(t *testing.T) {
+	p, _ := historyqual.Compile("run419", "lab", time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), 2, 15, 10)
+	var events []historyqual.Event
+	for _, e := range p.Events {
+		if e.Case == "equal-clock" {
+			events = append(events, e)
+		}
+	}
+	if len(events) != 2 {
+		t.Fatal("missing equal uptime control")
+	}
+	if *events[0].Uptime != *events[1].Uptime || events[1].At <= events[0].End {
+		t.Fatal(events)
+	}
+}

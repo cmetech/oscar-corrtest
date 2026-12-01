@@ -33,54 +33,71 @@ type Receipt struct {
 	ObservedAt        time.Time  `json:"observedAt"`
 }
 
-// ProveSmoke requires three durable facts, never an input acknowledgement.
-func ProveSmoke(p Plan, receipts []Receipt) error {
-	if err := p.Validate(); err != nil {
-		return err
-	}
+func smokeMembers(p Plan, receipts []Receipt) (first, terminal, next *Receipt) {
 	firstRequest, nextRequest := p.Events[0].Request(p), p.Events[1].Request(p)
 	source := firstRequest.Labels["oscar_test_event_id"]
-	var first, terminal, next *Receipt
 	for i := range receipts {
 		r := &receipts[i]
 		if r.Source != source || r.State != "complete" || r.ID == "" || r.CallbackID == "" || r.NativeFingerprint == "" || r.ObservedAt.IsZero() {
 			continue
 		}
+		firing := r.NativeState == "firing" && r.HistoryID != "" && (r.Disposition == "created" || r.Disposition == "updated")
 		if r.NativeStart.Equal(firstRequest.StartsAt) {
-			if r.NativeState == "firing" && r.HistoryID != "" && (r.Disposition == "created" || r.Disposition == "updated") {
-				if first == nil || r.ObservedAt.Before(first.ObservedAt) {
-					first = r
-				}
+			if firing && (first == nil || r.ObservedAt.Before(first.ObservedAt)) {
+				first = r
 			}
-			if r.NativeState == "resolved" {
-				if terminal == nil || r.ObservedAt.Before(terminal.ObservedAt) {
-					terminal = r
-				}
+			if r.NativeState == "resolved" && (terminal == nil || r.ObservedAt.Before(terminal.ObservedAt)) {
+				terminal = r
 			}
 		}
-		if r.NativeStart.Equal(nextRequest.StartsAt) && r.NativeState == "firing" && r.HistoryID != "" && (r.Disposition == "created" || r.Disposition == "updated") {
-			if next == nil || r.ObservedAt.Before(next.ObservedAt) {
-				next = r
-			}
+		if r.NativeStart.Equal(nextRequest.StartsAt) && firing && (next == nil || r.ObservedAt.Before(next.ObservedAt)) {
+			next = r
 		}
 	}
-	if first == nil || terminal == nil || next == nil {
-		return fmt.Errorf("native smoke lacks completed firing, terminal predecessor or distinct next pair")
+	return first, terminal, next
+}
+
+func provePredecessor(p Plan, first, terminal *Receipt) error {
+	if first == nil || terminal == nil {
+		return fmt.Errorf("native smoke lacks completed firing and terminal predecessor")
 	}
-	if first.NativeFingerprint != terminal.NativeFingerprint || first.NativeFingerprint != next.NativeFingerprint || first.ID == terminal.ID || first.ID == next.ID || terminal.ID == next.ID {
-		return fmt.Errorf("native smoke identity or receipt correspondence changed")
+	if first.NativeFingerprint != terminal.NativeFingerprint || first.ID == terminal.ID || first.CallbackID == terminal.CallbackID {
+		return fmt.Errorf("native predecessor identity correspondence changed")
 	}
-	if first.CallbackID == terminal.CallbackID || first.CallbackID == next.CallbackID || terminal.CallbackID == next.CallbackID {
-		return fmt.Errorf("native smoke callback identity reused")
+	if first.LifecycleSeq == 0 || terminal.LifecycleSeq <= first.LifecycleSeq || !first.EpisodeRef.valid() || first.EpisodeRef != terminal.EpisodeRef {
+		return fmt.Errorf("native predecessor lifecycle scope invalid")
 	}
-	if next.LifecycleSeq == 0 || !next.EpisodeRef.valid() || first.LifecycleSeq == 0 || terminal.LifecycleSeq <= first.LifecycleSeq || !first.EpisodeRef.valid() || first.EpisodeRef != terminal.EpisodeRef {
-		return fmt.Errorf("native smoke lifecycle sequence or episode scope invalid")
+	if !first.ObservedAt.Before(p.Events[0].Request(p).EndsAt) || terminal.ObservedAt.Before(first.ObservedAt) || !terminal.ObservedAt.Before(p.Start.Add(time.Duration(p.Events[1].Send)*time.Second)) {
+		return fmt.Errorf("native predecessor was not observed in time before next offer")
 	}
-	if !terminal.ObservedAt.Before(p.Start.Add(time.Duration(p.Events[1].Send) * time.Second)) {
-		return fmt.Errorf("predecessor terminal was not observed before next offer")
+	return nil
+}
+
+func ProvePredecessor(p Plan, receipts []Receipt) error {
+	if err := p.Validate(); err != nil {
+		return err
 	}
-	if first.ObservedAt.IsZero() || !first.ObservedAt.Before(firstRequest.EndsAt) || terminal.ObservedAt.Before(first.ObservedAt) || !next.ObservedAt.After(terminal.ObservedAt) || !next.ObservedAt.Before(nextRequest.EndsAt) {
-		return fmt.Errorf("native smoke completion was not observed before expiry in sequence")
+	first, terminal, _ := smokeMembers(p, receipts)
+	return provePredecessor(p, first, terminal)
+}
+
+// ProveSmoke requires three durable facts, never an input acknowledgement.
+func ProveSmoke(p Plan, receipts []Receipt) error {
+	if err := p.Validate(); err != nil {
+		return err
+	}
+	first, terminal, next := smokeMembers(p, receipts)
+	if err := provePredecessor(p, first, terminal); err != nil {
+		return err
+	}
+	if next == nil {
+		return fmt.Errorf("native smoke lacks a completed distinct next pair")
+	}
+	if next.NativeFingerprint != first.NativeFingerprint || next.ID == first.ID || next.ID == terminal.ID || next.CallbackID == first.CallbackID || next.CallbackID == terminal.CallbackID || next.LifecycleSeq == 0 || !next.EpisodeRef.valid() {
+		return fmt.Errorf("native next pair correspondence changed")
+	}
+	if !next.ObservedAt.After(terminal.ObservedAt) || !next.ObservedAt.Before(p.Events[1].Request(p).EndsAt) {
+		return fmt.Errorf("native next pair was not observed before expiry")
 	}
 	return nil
 }
