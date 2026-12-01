@@ -27,6 +27,20 @@ func TestCleanupRequiresHistoryAndNativeTerminalEvidence(t *testing.T) {
 	if got := historyqual.AssessCleanup(p, []historyqual.Entry{offer}, []historyqual.Snapshot{before, after}); got.Status != "CLEAN" {
 		t.Fatal(got)
 	}
+	other := firing
+	other.ID = "old-generation"
+	other.CallbackID = "old-callback"
+	other.EpisodeRef.Generation = 2
+	withPrior := before
+	withPrior.Receipts = []historyqual.Receipt{firing, other}
+	if got := historyqual.AssessCleanup(p, []historyqual.Entry{offer}, []historyqual.Snapshot{withPrior, after}); got.Status != "UNKNOWN" {
+		t.Fatal("lost native responsibility treated as clean", got)
+	}
+	other.State = "pending"
+	withPrior.Receipts = []historyqual.Receipt{firing, other}
+	if got := historyqual.AssessCleanup(p, []historyqual.Entry{offer}, []historyqual.Snapshot{withPrior, after}); got.Status != "UNKNOWN" {
+		t.Fatal("lost pending responsibility treated as clean", got)
+	}
 	after.Receipts = after.Receipts[:1]
 	if got := historyqual.AssessCleanup(p, []historyqual.Entry{offer}, []historyqual.Snapshot{before, after}); got.Status != "UNKNOWN" {
 		t.Fatal("missing native terminal accepted", got)

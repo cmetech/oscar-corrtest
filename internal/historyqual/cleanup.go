@@ -33,6 +33,7 @@ func AssessCleanup(p Plan, offers []Entry, snapshots []Snapshot) CleanupReport {
 		sources[offer.Request.Labels["oscar_test_event_id"]] = true
 	}
 	knownIDs := map[string]bool{}
+	knownReceipts := map[string]bool{}
 	for _, s := range snapshots {
 		if s.RunID != p.RunID || s.Target != p.Target || s.Truncated {
 			return result
@@ -43,6 +44,9 @@ func AssessCleanup(p Plan, offers []Entry, snapshots []Snapshot) CleanupReport {
 			}
 		}
 		for _, r := range s.Receipts {
+			if sources[r.Source] {
+				knownReceipts[r.ID] = true
+			}
 			if sources[r.Source] && r.HistoryID != "" {
 				knownIDs[r.HistoryID] = true
 			}
@@ -64,8 +68,15 @@ func AssessCleanup(p Plan, offers []Entry, snapshots []Snapshot) CleanupReport {
 		}
 	}
 	pending := false
+	latestReceipts := map[string]bool{}
 	for _, r := range latest.Receipts {
+		latestReceipts[r.ID] = true
 		if sources[r.Source] && r.State != "complete" {
+			pending = true
+		}
+	}
+	for id := range knownReceipts {
+		if !latestReceipts[id] {
 			pending = true
 		}
 	}
@@ -73,11 +84,13 @@ func AssessCleanup(p Plan, offers []Entry, snapshots []Snapshot) CleanupReport {
 		request := offer.Request
 		source := request.Labels["oscar_test_event_id"]
 		firing := map[EpisodeRef]Receipt{}
-		for _, r := range latest.Receipts {
-			if r.Source == source && r.NativeStart.Equal(request.StartsAt) && r.NativeState == "firing" && r.State == "complete" && r.EpisodeRef.valid() && r.LifecycleSeq > 0 {
-				prior, ok := firing[r.EpisodeRef]
-				if !ok || r.LifecycleSeq > prior.LifecycleSeq {
-					firing[r.EpisodeRef] = r
+		for _, snapshot := range snapshots {
+			for _, r := range snapshot.Receipts {
+				if r.Source == source && r.NativeStart.Equal(request.StartsAt) && r.NativeState == "firing" && r.State == "complete" && r.EpisodeRef.valid() && r.LifecycleSeq > 0 {
+					prior, ok := firing[r.EpisodeRef]
+					if !ok || r.LifecycleSeq > prior.LifecycleSeq {
+						firing[r.EpisodeRef] = r
+					}
 				}
 			}
 		}
