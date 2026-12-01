@@ -15,7 +15,7 @@ import uuid
 
 def quote(value):
     # Hex literals avoid sql_mode-dependent escaping of operator-provided strings.
-    return "CONVERT(X'" + value.encode().hex() + "' USING utf8mb4)"
+    return "CONVERT(X'" + value.encode().hex() + "' USING utf8mb4) COLLATE utf8mb4_unicode_ci"
 
 
 def validate_manifest(m):

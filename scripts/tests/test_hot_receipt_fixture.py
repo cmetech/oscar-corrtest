@@ -1,5 +1,7 @@
 import importlib.util
 import pathlib
+import os
+import subprocess
 import unittest
 
 spec = importlib.util.spec_from_file_location('fixture', pathlib.Path(__file__).parents[1] / 'hot_receipt_fixture.py')
@@ -43,7 +45,6 @@ class FixtureTests(unittest.TestCase):
         self.assertTrue(all('ON DUPLICATE KEY UPDATE delivery_id=delivery_id' in s for s in inserts))
         self.assertTrue(all('DELETE ' not in s and 'ALTER ' not in s for s in calls))
 
-if __name__ == '__main__': unittest.main()
 
 class ResolvedFixtureTests(unittest.TestCase):
     def test_predecessor_is_distinct_older_and_idempotent(self):
@@ -59,3 +60,18 @@ class ResolvedFixtureTests(unittest.TestCase):
         self.assertIn('INTERVAL 1 DAY',calls[0])
         self.assertIn('previous.ID IS NULL',calls[0])
         self.assertIn('corrtest_fixture',calls[-1])
+
+@unittest.skipUnless(os.environ.get('OSC409_MYSQL_DEFAULTS_FILE'), 'requires isolated MySQL client defaults file')
+class MySQLFixtureTests(unittest.TestCase):
+    def test_converted_literals_match_oscar_collation(self):
+        # Reproduces ERROR 1267 on clients whose utf8mb4 default is 0900_ai_ci.
+        sql = """CREATE TEMPORARY TABLE osc409_quote_test (value VARCHAR(255) COLLATE utf8mb4_unicode_ci);
+INSERT INTO osc409_quote_test VALUES (CONVERT(X'636166c3a9' USING utf8mb4));
+SELECT COUNT(*) FROM osc409_quote_test WHERE value=""" + fixture.quote('café') + ';'
+        result = subprocess.run(['mysql', '--defaults-extra-file=' + os.environ['OSC409_MYSQL_DEFAULTS_FILE'],
+                                 '--batch', '--skip-column-names', '--database=oscar'],
+                                input=sql, text=True, capture_output=True, timeout=30)
+        self.assertEqual(result.returncode, 0, 'MySQL collation regression failed; inspect database privately')
+        self.assertEqual(result.stdout.strip(), '1')
+
+if __name__ == '__main__': unittest.main()
