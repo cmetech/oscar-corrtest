@@ -13,6 +13,8 @@ oscar-corrtest/docs/operator.md
 oscar-corrtest/docs/builtins.md
 oscar-corrtest/docs/live-qualification.md
 oscar-corrtest/docs/receiver-checks.md
+oscar-corrtest/docs/repeated-alert-load.md
+oscar-corrtest/scripts/hot_receipt_fixture.py
 oscar-corrtest/docs/scenario-authoring.md
 oscar-corrtest/docs/service-management.md
 oscar-corrtest/docs/schema/correlation-scenario.schema.json

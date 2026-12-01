@@ -48,3 +48,7 @@ Suggested progression: a small 1/s mixed smoke, then 5/s normal traffic, then 10
 The **webhook receiver scenario** button runs the existing `flood-ordinary-webhook` fixture embedded in the binary. It requires a target with the pinned `corrtest_ordinary_v1` receiver binding and the profile already installed. The scenario exercises receiver forwarding, Native Alertmanager, History and correlation assertions. See [ordinary webhook input](ordinary-webhook-input.md) for its exact profile hash, authentication and cleanup limits. Saved custom scenarios can also be launched from **Run test** after import through the Scenario workbench.
 
 Neither receiver check starts automatically, changes OSCAR rate policy, installs mappings, or qualifies the full 25 alerts/s workload.
+
+## Sustained repeated-alert qualification
+
+OSC-409 adds a separate **Repeated hot alerts** workload to the SNMP load form. It primes 1/10/100 hot identities plus ten controls, pauses for an operator-run aged-receipt fixture, then holds stable identities for up to six hours. The exact seeded rows are pinned across the pause and observed throughout load. See [the fixture, resume, evidence and coverage runbook](repeated-alert-load.md). Ordinary mixed-lifecycle defaults are unchanged; a scenario PASS is not full lock/capacity qualification.

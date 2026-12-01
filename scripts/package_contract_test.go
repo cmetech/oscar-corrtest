@@ -24,7 +24,7 @@ func TestPackageAndCheckerIncludeOperatorExperienceGuides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"scenario-authoring.md", "builtins.md", "operator.md", "schema/correlation-scenario.schema.json", "service-management.md"} {
+	for _, name := range []string{"hot_receipt_fixture.py", "repeated-alert-load.md", "scenario-authoring.md", "builtins.md", "operator.md", "schema/correlation-scenario.schema.json", "service-management.md"} {
 		if !strings.Contains(string(packageScript), name) {
 			t.Errorf("package script missing %s", name)
 		}
@@ -47,6 +47,8 @@ func TestPackageArchivesIncludeAuthoringGuidesAndGeneratedSchema(t *testing.T) {
 	}
 	const version = "package-contract"
 	required := []string{
+		"oscar-corrtest/scripts/hot_receipt_fixture.py",
+		"oscar-corrtest/docs/repeated-alert-load.md",
 		"oscar-corrtest/docs/scenario-authoring.md",
 		"oscar-corrtest/docs/builtins.md",
 		"oscar-corrtest/docs/operator.md",

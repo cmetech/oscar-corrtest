@@ -7,6 +7,8 @@ import (
 )
 
 type Options struct {
+	Workload     string `json:"workload,omitempty"`
+	HotKeys      int    `json:"hotKeys,omitempty"`
 	Port         int    `json:"port"`
 	Profile      string `json:"profile"`
 	Rate         int    `json:"packetsPerSecond"`
@@ -53,8 +55,17 @@ type Plan struct {
 var Families = []string{"dhcpv6-limit", "dhcp-limit", "aaa-server", "address-pool"}
 
 func (o Options) Validate() error {
-	if o.Port < 1 || o.Port > 65535 || o.Rate < 1 || o.Rate > 25 || o.Duration < 10 || o.Duration > 600 || o.ClearDelay < 1 || o.ClearDelay > 120 || o.DrainTimeout < 10 || o.DrainTimeout > 1800 {
-		return fmt.Errorf("SNMP load requires port 1–65535, rate 1–25 packets/s, duration 10–600s, clear delay 1–120s and drain timeout 10–1800s")
+	maxDuration := 600
+	if o.Workload == "hot-repeats" {
+		maxDuration = 21600
+		if (o.HotKeys != 1 && o.HotKeys != 10 && o.HotKeys != 100) || o.Duration < 60 || int64(o.Rate)*int64(o.Duration) < int64(10*o.HotKeys) {
+			return fmt.Errorf("hot repeats require 1, 10 or 100 hot keys, at least 60 seconds and 10 packets per hot key")
+		}
+	} else if o.Workload != "" || o.HotKeys != 0 {
+		return fmt.Errorf("unknown workload or hot keys supplied for ordinary load")
+	}
+	if o.Port < 1 || o.Port > 65535 || o.Rate < 1 || o.Rate > 25 || o.Duration < 10 || o.Duration > maxDuration || o.ClearDelay < 1 || o.ClearDelay > 120 || o.DrainTimeout < 10 || o.DrainTimeout > 1800 {
+		return fmt.Errorf("SNMP load requires port 1–65535, rate 1–25 packets/s, duration 10–600s (hot repeats: 60–21600s), clear delay 1–120s and drain timeout 10–1800s")
 	}
 	if o.Profile != "mixed" {
 		for _, f := range Families {
@@ -130,6 +141,9 @@ func Compile(runID string, o Options) (Plan, error) {
 	if err := o.Validate(); err != nil {
 		return Plan{}, err
 	}
+	if o.Workload == "hot-repeats" {
+		return compileHot(runID, o)
+	}
 	p := Plan{RunID: runID, Pattern: "snmp-load", InputPath: "snmp-load", Options: o, OfferPackets: o.Rate * o.Duration}
 	created := []int64{}
 	repeated := []bool{}
@@ -177,6 +191,39 @@ func Compile(runID string, o Options) (Plan, error) {
 			at = due
 		}
 		p.Packets = append(p.Packets, Packet{Episode: id, Kind: "clear", AtMillis: at})
+		at += (1000 + int64(o.Rate) - 1) / int64(o.Rate)
+	}
+	return p, nil
+}
+
+// Priming is performed and observed separately before the operator fixture barrier.
+func compileHot(runID string, o Options) (Plan, error) {
+	p := Plan{RunID: runID, Pattern: "snmp-hot-repeats", InputPath: "snmp-load", Options: o, OfferPackets: o.Rate * o.Duration}
+	for i := 0; i < o.HotKeys+10; i++ {
+		family := o.Profile
+		if family == "mixed" {
+			family = Families[i%len(Families)]
+		}
+		e, err := Fixture(runID, i, family)
+		if err != nil {
+			return Plan{}, err
+		}
+		p.Episodes = append(p.Episodes, e)
+	}
+	hot, control := 0, 0
+	for i := 0; i < p.OfferPackets; i++ {
+		id := hot % o.HotKeys
+		if i%10 == 9 {
+			id = o.HotKeys + control%10
+			control++
+		} else {
+			hot++
+		}
+		p.Packets = append(p.Packets, Packet{Episode: id, Kind: "repeat", AtMillis: int64(i) * 1000 / int64(o.Rate)})
+	}
+	at := int64(o.Duration)*1000 + 1000
+	for i := range p.Episodes {
+		p.Packets = append(p.Packets, Packet{Episode: i, Kind: "clear", AtMillis: at})
 		at += (1000 + int64(o.Rate) - 1) / int64(o.Rate)
 	}
 	return p, nil

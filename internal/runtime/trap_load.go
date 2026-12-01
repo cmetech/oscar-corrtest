@@ -36,6 +36,10 @@ type trapLoadPreflight struct {
 	ResolvedObserved  bool   `json:"resolvedObserved"`
 }
 type trapLoadReport struct {
+	Fixture    *snmpload.FixtureEvidence `json:"fixture,omitempty"`
+	HotSamples []hotSample               `json:"hotSamples,omitempty"`
+	Primed     []snmpload.Observation    `json:"primed,omitempty"`
+
 	Preflight              []trapLoadPreflight `json:"preflight"`
 	PlannedOffer           int                 `json:"plannedOffer"`
 	PlannedTail            int                 `json:"plannedTail"`
@@ -282,13 +286,104 @@ func (r *Runtime) executeTrapLoad(ctx context.Context, run domain.Run, client *o
 	if err := transition(domain.RunSettingUp, "Owned packet plan and preflight retained"); err != nil {
 		return err
 	}
+
+	var pinned []snmpload.Observation
+	if !failed && o.Workload == "hot-repeats" {
+		report.Coverage["fixture"] = "OPERATOR_ATTESTED_NOT_INDEPENDENT_SQL_AUDIT"
+		report.Coverage["repeatReceipt"] = "OCCURRENCE_PROGRESS_ONLY_NOT_EXACT_DELIVERY_REPLAY"
+		report.Coverage["lockMetrics"] = "EXTERNAL_EVIDENCE_REQUIRED"
+		for i := range plan.Episodes {
+			ok, err := send(ctx, i+len(preflight), "problem", "prime", time.Time{})
+			if err != nil {
+				return err
+			}
+			if !ok {
+				failed = true
+				break
+			}
+		}
+		if !failed && waitLoadState(ctx, client, plan.Episodes, start, "firing", o.DrainTimeout, &report) {
+			pinned = append([]snmpload.Observation{}, report.Observations...)
+			report.Primed = pinned
+			target, err := r.GetTarget(ctx, run.TargetID)
+			if err != nil {
+				return err
+			}
+			targetURL, err := url.Parse(target.BaseURL)
+			if err != nil {
+				return err
+			}
+			manifest := snmpload.FixtureManifest{RunID: run.ID, TargetHost: targetURL.Hostname()}
+			for i := 0; i < o.HotKeys; i++ {
+				manifest.Rows = append(manifest.Rows, snmpload.FixtureRow{HistoryID: pinned[i].HistoryID, Fingerprint: pinned[i].Fingerprint, Token: plan.Episodes[i].Token, AlertName: plan.Episodes[i].AlertName, AlertKey: plan.Episodes[i].AlertKey})
+			}
+			proof, err := r.awaitHotFixture(ctx, manifest, event)
+			var storageError *hotStorageError
+			if errors.As(err, &storageError) {
+				return err
+			}
+			if err != nil {
+				failed = true
+				report.Outcome = "receipt fixture not resumed: " + err.Error()
+			} else {
+				report.Fixture = &proof
+				if err := event("trap.fixture-accepted", proof); err != nil {
+					return err
+				}
+				// A writer restart can replace a seeded row; never test an unaged successor.
+				if !waitLoadState(ctx, client, plan.Episodes, start, "firing", o.DrainTimeout, &report) || snmpload.PinHistory(pinned, report.Observations, "firing") != nil {
+					failed = true
+					report.Outcome = "primed History changed during fixture preparation"
+				} else {
+					pinned = append([]snmpload.Observation{}, report.Observations...)
+					report.Primed = pinned
+				}
+			}
+		} else {
+			failed = true
+			report.Outcome = "hot fixture priming failed"
+		}
+	}
+	holdCtx, stopHold := context.WithCancel(ctx)
+	defer stopHold()
+	var monitor <-chan hotMonitorResult
+	var monitorStorageError error
+	if !failed && o.Workload == "hot-repeats" {
+		monitor = monitorHot(holdCtx, client, plan.Episodes, start, pinned, time.Duration(max(120, 3*max(o.HotKeys, 100)/o.Rate))*time.Second, event, stopHold)
+	}
+	stopMonitor := func() {
+		if monitor == nil {
+			return
+		}
+		stopHold()
+		result := <-monitor
+		monitor = nil
+		report.HotSamples = result.samples
+		if result.fatal {
+			monitorStorageError = result.err
+		}
+		if result.err != nil {
+			failed = true
+			report.Outcome = result.err.Error()
+		}
+	}
+	defer stopMonitor()
 	if err := transition(domain.RunInjecting, "Sending paced problems, repeats and clears"); err != nil {
 		return err
 	}
 	if !failed {
 		report.OfferStartedAt = time.Now().UTC()
 		for index, p := range plan.Packets {
-			if ctx.Err() != nil {
+			if index == plan.OfferPackets {
+				stopMonitor()
+				if monitorStorageError != nil {
+					return monitorStorageError
+				}
+			}
+			if failed {
+				break
+			}
+			if ctx.Err() != nil || (index < plan.OfferPackets && holdCtx.Err() != nil) {
 				failed = true
 				report.Outcome = "cancelled; new problems stopped"
 				break
@@ -297,7 +392,11 @@ func (r *Runtime) executeTrapLoad(ctx context.Context, run domain.Run, client *o
 			if index >= plan.OfferPackets {
 				phase = "tail-clear"
 			}
-			ok, err := send(ctx, p.Episode+len(preflight), p.Kind, phase, report.OfferStartedAt.Add(time.Duration(p.AtMillis)*time.Millisecond))
+			sendCtx := ctx
+			if index < plan.OfferPackets {
+				sendCtx = holdCtx
+			}
+			ok, err := send(sendCtx, p.Episode+len(preflight), p.Kind, phase, report.OfferStartedAt.Add(time.Duration(p.AtMillis)*time.Millisecond))
 			if err != nil {
 				return err
 			}
@@ -309,6 +408,10 @@ func (r *Runtime) executeTrapLoad(ctx context.Context, run domain.Run, client *o
 				break
 			}
 		}
+	}
+	stopMonitor()
+	if monitorStorageError != nil {
+		return monitorStorageError
 	}
 	if !report.OfferStartedAt.IsZero() {
 		elapsed := max(period.Seconds(), report.OfferCompletedAt.Sub(report.OfferStartedAt).Seconds()+period.Seconds())
@@ -383,6 +486,27 @@ func (r *Runtime) executeTrapLoad(ctx context.Context, run domain.Run, client *o
 	for _, v := range report.Observations {
 		if v.State == "duplicate" || v.State == "mismatch" {
 			verdict = domain.VerdictFail
+		}
+	}
+
+	if o.Workload == "hot-repeats" && verdict == domain.VerdictPass {
+		final := []snmpload.Observation{}
+		for _, v := range report.Observations {
+			if v.Episode >= len(preflight) {
+				final = append(final, v)
+			}
+		}
+		if len(report.HotSamples) < 2 || snmpload.PinHistory(pinned, final, "resolved") != nil {
+			verdict = domain.VerdictInconclusive
+			report.Outcome = "seeded History population changed before final reconciliation"
+		} else {
+			last := report.HotSamples[len(report.HotSamples)-1].Observations
+			for i, v := range final {
+				if v.NativeFingerprint == "" || v.OccurrenceCount <= pinned[i].OccurrenceCount || last[i].OccurrenceCount <= pinned[i].OccurrenceCount {
+					verdict = domain.VerdictInconclusive
+					report.Outcome = "repeat/control occurrence progress or stable native identity not proved"
+				}
+			}
 		}
 	}
 	encoded, err := json.Marshal(report)

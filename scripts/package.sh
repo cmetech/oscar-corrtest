@@ -64,7 +64,7 @@ cleanup() {
 trap cleanup EXIT HUP INT TERM
 
 package_root="$stage/oscar-corrtest"
-mkdir -p "$package_root/bin" "$package_root/docs/schema" "$package_root/packaging" "$root_dir/dist"
+mkdir -p "$package_root/bin" "$package_root/docs/schema" "$package_root/packaging" "$package_root/scripts" "$root_dir/dist"
 binary_name=oscar-corrtest
 if [ "$os_name" = windows ]; then
   binary_name=oscar-corrtest.exe
@@ -76,6 +76,8 @@ install -m 0644 "$root_dir/docs/operator.md" "$package_root/docs/operator.md"
 install -m 0644 "$root_dir/docs/builtins.md" "$package_root/docs/builtins.md"
 install -m 0644 "$root_dir/docs/live-qualification.md" "$package_root/docs/live-qualification.md"
 install -m 0644 "$root_dir/docs/receiver-checks.md" "$package_root/docs/receiver-checks.md"
+install -m 0644 "$root_dir/docs/repeated-alert-load.md" "$package_root/docs/repeated-alert-load.md"
+install -m 0644 "$root_dir/scripts/hot_receipt_fixture.py" "$package_root/scripts/hot_receipt_fixture.py"
 install -m 0644 "$root_dir/docs/scenario-authoring.md" "$package_root/docs/scenario-authoring.md"
 install -m 0644 "$root_dir/docs/service-management.md" "$package_root/docs/service-management.md"
 install -m 0644 "$root_dir/docs/schema/correlation-scenario.schema.json" "$package_root/docs/schema/correlation-scenario.schema.json"

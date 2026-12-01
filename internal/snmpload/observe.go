@@ -7,13 +7,15 @@ import (
 )
 
 type Observation struct {
-	ProblemFiring    bool   `json:"problemFiring"`
-	Episode          int    `json:"episode"`
-	State            string `json:"state"`
-	HistoryID        string `json:"historyId,omitempty"`
-	Fingerprint      string `json:"fingerprint,omitempty"`
-	ClearHistoryID   string `json:"clearHistoryId,omitempty"`
-	ClearFingerprint string `json:"clearFingerprint,omitempty"`
+	OccurrenceCount   int    `json:"occurrenceCount"`
+	NativeFingerprint string `json:"nativeFingerprint,omitempty"`
+	ProblemFiring     bool   `json:"problemFiring"`
+	Episode           int    `json:"episode"`
+	State             string `json:"state"`
+	HistoryID         string `json:"historyId,omitempty"`
+	Fingerprint       string `json:"fingerprint,omitempty"`
+	ClearHistoryID    string `json:"clearHistoryId,omitempty"`
+	ClearFingerprint  string `json:"clearFingerprint,omitempty"`
 }
 
 func Reconcile(episodes []Episode, rows []oscar.HistoryRecord) []Observation {
@@ -58,6 +60,8 @@ func Reconcile(episodes []Episode, rows []oscar.HistoryRecord) []Observation {
 			row := matches[0]
 			o.HistoryID = row.ID
 			o.Fingerprint = row.Fingerprint
+			o.OccurrenceCount = row.OccurrenceCount
+			o.NativeFingerprint = row.Labels["am_fingerprint"]
 			owned := false
 			for _, v := range row.Labels {
 				owned = owned || strings.Contains(v, e.Token)
