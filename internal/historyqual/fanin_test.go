@@ -1,11 +1,13 @@
 package historyqual_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"github.com/cmetech/oscar-corrtest/internal/historyqual"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -341,5 +343,151 @@ func TestFanInPrivateSnapshotPathStillRejectsNativeProofMismatch(t *testing.T) {
 	}
 	if historyqual.EvaluateLedger(p, entries, nil).EvidenceValid {
 		t.Fatal("prevalidated snapshot skipped native member proof")
+	}
+}
+
+func TestFanInRepeatedNativePairDoesNotInflateFreshWriteRate(t *testing.T) {
+	p, _ := historyqual.CompileFanIn("run", "lab", time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), 1, 8)
+	s := fanInSnapshot(t, p, 9)
+	for _, r := range s.Receipts {
+		if r.NativeState == "firing" && r.NativeStart.Equal(p.Start.Add(30*time.Second)) {
+			extra := r
+			proof := *r.Proof
+			command := *proof.FanIn
+			proof.FanIn = &command
+			extra.Proof = &proof
+			extra.ID += "-again"
+			extra.CallbackID += "-again"
+			extra.LifecycleSeq = 3
+			extra.AdmittedAt = extra.AdmittedAt.Add(time.Millisecond)
+			proof.ReceiptID = extra.ID
+			proof.CallbackID = extra.CallbackID
+			proof.BindingCallbackID = extra.CallbackID
+			proof.MemberCallbackID = extra.CallbackID
+			proof.DeliveryID += "-again"
+			proof.CallbackSourceID = proof.DeliveryID
+			proof.LifecycleSeq = 3
+			proof.MemberSeq = 3
+			proof.AdmittedAt = extra.AdmittedAt
+			command.CommandCallbackID = extra.CallbackID
+			command.CommandDeliveryID = proof.DeliveryID
+			s.Receipts = append(s.Receipts, extra)
+			break
+		}
+	}
+	m := historyqual.MeasureFanIn(p, s)
+	if m.Windows[0].FiringWrites != 32 || m.Windows[0].RepeatedPairFiringReceipts != 1 {
+		t.Fatalf("same pair raised fresh write count: %+v", m.Windows[0])
+	}
+}
+
+func TestFanInCleanupRetainsDisappearedHistoryWithoutReceipt(t *testing.T) {
+	p, _ := historyqual.CompileFanIn("run", "lab", time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), 1, 1)
+	entries := fanInLedger(t, p)
+	old := *entries[len(entries)-2].Snapshot
+	old.Histories = append([]historyqual.History{}, old.Histories...)
+	orphan := old.Histories[0]
+	orphan.ID = "orphan-history"
+	old.Histories = append(old.Histories, orphan)
+	entries[len(entries)-2].Snapshot = &old
+	entries[len(entries)-1].Outcome = "inconclusive"
+	latest := old
+	latest.Histories = append([]historyqual.History{}, old.Histories[:1]...)
+	latest.Histories[0].Status = "resolved"
+	latest.CollectedAt = latest.CollectedAt.Add(time.Second)
+	latest.Database.ServerTime = latest.CollectedAt
+	latest.Database.Uptime++
+	entries = append(entries, historyqual.Entry{Sequence: len(entries) + 1, At: latest.CollectedAt, Kind: "cleanup-observation", Snapshot: &latest})
+	r := historyqual.EvaluateLedger(p, entries, nil)
+	if !r.EvidenceValid || r.Cleanup.Status == "CLEAN" || len(r.Cleanup.MissingHistoryIDs) != 1 || r.Cleanup.MissingHistoryIDs[0] != "orphan-history" {
+		t.Fatalf("lost unexpected owned History: %+v", r.Cleanup)
+	}
+}
+
+type fanInRecollector struct{ snapshot historyqual.Snapshot }
+
+func (o fanInRecollector) Inspect(context.Context) (historyqual.DatabaseInfo, error) {
+	return o.snapshot.Database, nil
+}
+func (o fanInRecollector) Collect(context.Context, historyqual.Plan) (historyqual.Snapshot, error) {
+	return o.snapshot, nil
+}
+func TestFanInLateNotSentPreservesReadOnlyCleanup(t *testing.T) {
+	p, _ := historyqual.CompileFanIn("run", "lab", time.Now().UTC().Add(-time.Minute), 1, 1)
+	entries := fanInLedger(t, p)
+	cut := 0
+	late := p.Events[5]
+	for i, e := range entries {
+		if e.Kind == "offer" && e.EventID == late.ID {
+			cut = i
+			break
+		}
+	}
+	if cut == 0 {
+		t.Fatal("missing measured burst")
+	}
+	entries = entries[:cut]
+	q := late.Request(p)
+	at := p.Start.Add(33 * time.Second)
+	entries = append(entries, historyqual.Entry{Sequence: len(entries) + 1, At: at, Kind: "offer", EventID: late.ID, Endpoint: "http://localhost/api/v1/webhookreceiver/webhook/corrtest_ordinary_v1", Request: &q})
+	entries = append(entries, historyqual.Entry{Sequence: len(entries) + 1, At: at, Kind: "offer-result", EventID: late.ID, Outcome: "not-sent"})
+	entries = append(entries, historyqual.Entry{Sequence: len(entries) + 1, At: at, Kind: "run-finished", Outcome: "inconclusive"})
+	r := historyqual.EvaluateLedger(p, entries, nil)
+	if !r.EvidenceValid || r.Verdict == "PASS" {
+		t.Fatalf("late unsent invalidated earlier sources: %+v", r)
+	}
+	directory := t.TempDir()
+	raw, _ := json.Marshal(p)
+	if err := os.WriteFile(filepath.Join(directory, "plan.json"), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	var ledger bytes.Buffer
+	for _, e := range entries {
+		raw, _ := json.Marshal(e)
+		ledger.Write(raw)
+		ledger.WriteByte('\n')
+	}
+	if err := os.WriteFile(filepath.Join(directory, "events.jsonl"), ledger.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s := fanInSnapshot(t, p, 1)
+	s.CollectedAt = time.Now().UTC()
+	s.Database = historyqual.DatabaseInfo{Host: "lab-db", ServerID: "uuid", ServerTime: s.CollectedAt, Uptime: 100 + uint64(s.CollectedAt.Sub(p.Start.Add(-time.Second))/time.Second)}
+	for i := range s.Histories {
+		s.Histories[i].Status = "resolved"
+	}
+	r, err := historyqual.ObserveQualification(context.Background(), directory, p.Target, fanInRecollector{s})
+	if err != nil || r.Cleanup.Status != "CLEAN" || r.Verdict == "PASS" {
+		t.Fatalf("read-only cleanup failed: %v %+v", err, r)
+	}
+}
+
+type delayedFanInWave struct {
+	count   atomic.Int32
+	clock   *atomic.Int64
+	release chan struct{}
+	once    sync.Once
+}
+
+func (i *delayedFanInWave) Send(ctx context.Context, p historyqual.Plan, e historyqual.Event, record historyqual.Recorder) error {
+	if i.count.Add(1) == 8 {
+		i.once.Do(func() { i.clock.Add(int64(3 * time.Second)); close(i.release) })
+	}
+	select {
+	case <-i.release:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+func TestFanInSlotWaitCannotDispatchLateSecondWave(t *testing.T) {
+	origin := time.Now().UTC().Truncate(time.Second)
+	var clock atomic.Int64
+	clock.Store(origin.UnixNano())
+	p, _ := historyqual.CompileFanIn("run", "lab", origin, 16, 1)
+	input := &delayedFanInWave{clock: &clock, release: make(chan struct{})}
+	err := historyqual.RunQualification(context.Background(), historyqual.RunOptions{Plan: p, Directory: filepath.Join(t.TempDir(), "run"), ConfirmTarget: "lab", ExternalCleanup: true, Input: input, Observer: absentObserver{p: p, now: &origin, origin: origin}, Now: func() time.Time { return time.Unix(0, clock.Load()).UTC() }})
+	if err == nil || input.count.Load() != 8 {
+		t.Fatalf("late second wave dispatched: %v count=%d", err, input.count.Load())
 	}
 }

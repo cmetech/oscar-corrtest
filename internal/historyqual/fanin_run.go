@@ -199,6 +199,13 @@ func runFanIn(ctx context.Context, o RunOptions) (runErr error) {
 			if burst.Err() != nil {
 				break
 			}
+			// Acquiring a slot can outlive the fixed burst. Never enqueue a
+			// later source merely because an earlier request finally finished.
+			if now().After(deadline.Add(2 * time.Second)) {
+				<-slots
+				once.Do(func() { first = fmt.Errorf("fan-in slot wait exceeded fixed burst"); cancel() })
+				break
+			}
 			wg.Add(1)
 			go func(event Event) {
 				defer wg.Done()

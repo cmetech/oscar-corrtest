@@ -63,6 +63,9 @@ func evaluateFanInLedger(p Plan, entries []Entry, readErr error) Report {
 	results := map[string]Entry{}
 	active := []Entry{}
 	state := newFanInObservations()
+	historiesEver := map[string]History{}
+	lateOffers := map[string]bool{}
+	databaseObservations := []DatabaseInfo{}
 	var latest, qualified Snapshot
 	var baseline *DatabaseInfo
 	finished, complete, cleanup := false, false, false
@@ -102,7 +105,7 @@ func evaluateFanInLedger(p Plan, entries []Entry, readErr error) Report {
 			endpoint = e.Endpoint
 			deadline := p.Start.Add(time.Duration(event.Send) * time.Second)
 			if e.At.Before(deadline) || e.At.After(deadline.Add(2*time.Second)) {
-				return bad("offer missed fixed burst")
+				lateOffers[e.EventID] = true
 			}
 			round := event.Send / 15
 			if round < lastRound || round > lastRound+1 {
@@ -131,6 +134,9 @@ func evaluateFanInLedger(p Plan, entries []Entry, readErr error) Report {
 			if !ok || duplicate || finished || e.At.Before(offer.At) || (e.Outcome != "accepted" && e.Outcome != "unknown" && e.Outcome != "not-sent") || (e.Outcome == "accepted" && e.StatusCode != 200) {
 				return bad("invalid concurrent offer result")
 			}
+			if lateOffers[e.EventID] && e.Outcome != "not-sent" {
+				return bad("late source outcome is not proven unsent")
+			}
 			results[e.EventID] = e
 		case "observation", "cleanup-observation":
 			if e.Snapshot == nil || baseline == nil || (e.Kind == "observation" && finished) || (e.Kind == "cleanup-observation" && !finished) || e.Snapshot.CollectedAt.After(e.At) || e.Snapshot.CollectedAt.Before(latest.CollectedAt) {
@@ -147,6 +153,10 @@ func evaluateFanInLedger(p Plan, entries []Entry, readErr error) Report {
 				return bad(err.Error())
 			}
 			latest = next
+			for _, h := range next.Histories {
+				historiesEver[h.ID] = h
+			}
+			databaseObservations = append(databaseObservations, next.Database)
 			if !finished {
 				qualified = next
 			}
@@ -161,6 +171,9 @@ func evaluateFanInLedger(p Plan, entries []Entry, readErr error) Report {
 		}
 	}
 	r.EvidenceValid = true
+	if baseline != nil {
+		r.DatabaseMeasurement = MeasureDatabase(*baseline, databaseObservations)
+	}
 	r.Offered = len(offers)
 	for id, offer := range offers {
 		result, ok := results[id]
@@ -172,7 +185,12 @@ func evaluateFanInLedger(p Plan, entries []Entry, readErr error) Report {
 		}
 	}
 	if latest.RunID != "" {
-		r.Cleanup = assessFanInCleanup(p, active, []Snapshot{latest})
+		known := latest
+		known.Histories = nil
+		for _, h := range historiesEver {
+			known.Histories = append(known.Histories, h)
+		}
+		r.Cleanup = assessFanInCleanup(p, active, []Snapshot{known, latest})
 	}
 	if !finished {
 		r.Cleanup.Status = "UNKNOWN"
@@ -200,7 +218,7 @@ func evaluateFanInLedger(p Plan, entries []Entry, readErr error) Report {
 	if ProveFanInRound(p, calibration, 1) == nil {
 		r.Smoke = Assessment{"fan-in calibration", "PASS", "four distinct native variants share each pinned open History"}
 	}
-	if complete && finished && len(results) == len(p.Events) && r.Accepted == len(p.Events) && !qualified.CollectedAt.Before(measurement.End) {
+	if len(lateOffers) == 0 && complete && finished && len(results) == len(p.Events) && r.Accepted == len(p.Events) && !qualified.CollectedAt.Before(measurement.End) {
 		if err := ProveFanInRound(p, qualified, p.Repeats+1); err == nil {
 			r.Verdict = "PASS"
 			r.Cases = []Assessment{{"same-history bursts", "PASS", "all fresh native sources and terminal predecessors proven on pinned rows"}}

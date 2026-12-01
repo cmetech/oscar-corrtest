@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"sort"
 	"time"
 )
 
@@ -140,14 +141,16 @@ func ProveFanInRound(p Plan, s Snapshot, round int) error {
 }
 
 type FanInWindow struct {
-	PerHistoryPerSecond map[string]float64 `json:"perHistoryPerSecond"`
-	Start               time.Time          `json:"start"`
-	End                 time.Time          `json:"end"`
-	Seconds             float64            `json:"seconds"`
-	FiringWrites        int                `json:"firingWrites"`
-	GuardedReceipts     int                `json:"guardedReceipts"`
-	PerHistory          map[string]int     `json:"perHistory"`
-	FiringPerSecond     float64            `json:"firingPerSecond"`
+	RepeatedPairFiringReceipts  int                `json:"repeatedPairFiringReceipts"`
+	RepeatedPairFiringPerSecond float64            `json:"repeatedPairFiringPerSecond"`
+	PerHistoryPerSecond         map[string]float64 `json:"perHistoryPerSecond"`
+	Start                       time.Time          `json:"start"`
+	End                         time.Time          `json:"end"`
+	Seconds                     float64            `json:"seconds"`
+	FiringWrites                int                `json:"firingWrites"`
+	GuardedReceipts             int                `json:"guardedReceipts"`
+	PerHistory                  map[string]int     `json:"perHistory"`
+	FiringPerSecond             float64            `json:"firingPerSecond"`
 }
 type FanInMeasurement struct {
 	LateFiringWrites           int           `json:"lateFiringWrites"`
@@ -170,6 +173,14 @@ func MeasureFanIn(p Plan, s Snapshot) FanInMeasurement {
 	if p.Validate() != nil || p.Format != FanInFormat {
 		return m
 	}
+	ordered := append([]Receipt{}, s.Receipts...)
+	sort.Slice(ordered, func(i, j int) bool {
+		if ordered[i].AdmittedAt.Equal(ordered[j].AdmittedAt) {
+			return ordered[i].ID < ordered[j].ID
+		}
+		return ordered[i].AdmittedAt.Before(ordered[j].AdmittedAt)
+	})
+	seenPairs := map[string]bool{}
 	seen := map[string]bool{}
 	seenCallbacks := map[string]bool{}
 	for at := start; at.Before(end); at = at.Add(120 * time.Second) {
@@ -178,15 +189,21 @@ func MeasureFanIn(p Plan, s Snapshot) FanInMeasurement {
 			until = end
 		}
 		w := FanInWindow{Start: at, End: until, Seconds: until.Sub(at).Seconds(), PerHistory: map[string]int{}, PerHistoryPerSecond: map[string]float64{}}
-		for _, r := range s.Receipts {
+		for _, r := range ordered {
 			if seen[r.ID] || seenCallbacks[r.CallbackID] || r.State != "complete" || r.NativeStart.Before(start) || !r.NativeStart.Before(end) || r.NativeStart.Before(at) || !r.NativeStart.Before(until) || r.AdmittedAt.Before(at) || !r.AdmittedAt.Before(until) {
 				continue
 			}
 			seen[r.ID] = true
 			seenCallbacks[r.CallbackID] = true
 			if r.NativeState == "firing" && r.HistoryID != "" && (r.Disposition == "created" || r.Disposition == "updated") {
-				w.FiringWrites++
-				w.PerHistory[r.HistoryID]++
+				pair := r.Source + "|" + r.NativeFingerprint + "|" + r.NativeStart.Format(time.RFC3339Nano)
+				if seenPairs[pair] {
+					w.RepeatedPairFiringReceipts++
+				} else {
+					w.FiringWrites++
+					w.PerHistory[r.HistoryID]++
+					seenPairs[pair] = true
+				}
 			} else if r.NativeState == "resolved" && r.Disposition == "guarded" {
 				w.GuardedReceipts++
 			}
@@ -195,6 +212,7 @@ func MeasureFanIn(p Plan, s Snapshot) FanInMeasurement {
 			w.PerHistoryPerSecond[id] = float64(n) / w.Seconds
 		}
 		w.FiringPerSecond = float64(w.FiringWrites) / w.Seconds
+		w.RepeatedPairFiringPerSecond = float64(w.RepeatedPairFiringReceipts) / w.Seconds
 		m.Windows = append(m.Windows, w)
 	}
 	lateSeen := map[string]bool{}
