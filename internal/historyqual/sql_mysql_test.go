@@ -40,10 +40,34 @@ func TestReceiptSQLMySQLActualProjection(t *testing.T) {
  CREATE TABLE AM_NativeCallbackBatch(digest CHAR(64) PRIMARY KEY,body MEDIUMBLOB);`)
 	p, _ := historyqual.Compile("run419", "lab", time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), 2, 15, 10)
 	req := p.Events[0].Request(p)
-	delivery := map[string]any{"delivery_id": "callback-a", "native_variant": map[string]any{"fingerprint": "fp", "starts_at": req.StartsAt}, "state": "resolved"}
+	delivery := map[string]any{"lifecycle_seq": 1, "episode_ref": historyqual.EpisodeRef{Authority: "a", Episode: "e", Generation: 1, Variant: 1}, "delivery_id": "callback-a", "native_variant": map[string]any{"fingerprint": "fp", "starts_at": req.StartsAt}, "state": "resolved"}
 	binding, _ := json.Marshal(map[string]any{"delivery": delivery, "index": 0})
 	batch, _ := json.Marshal(map[string]any{"alerts": []any{map[string]any{"labels": req.Labels, "startsAt": req.StartsAt}}, "oscarNativeDeliveries": []any{map[string]any{"index": 0, "delivery": delivery}}})
 	run(fmt.Sprintf("USE %s; INSERT INTO AM_NativeCallbackBatch VALUES ('batch-a',X'%s'); INSERT INTO AM_NativeCallbackReceipt VALUES ('callback-a','source-a',0,'batch-a'); INSERT INTO AM_AlertHistoryWriteReceipt VALUES (1,'source-a',CONVERT(X'%s' USING utf8mb4),NULL,'complete','guarded','2026-12-01 12:00:01');", schema, hex.EncodeToString(batch), hex.EncodeToString(binding)))
+	run("USE " + schema + `; CREATE TABLE AM_AlertHistory(ID CHAR(36) PRIMARY KEY,alertname VARCHAR(255),fingerprint VARCHAR(64),status VARCHAR(16),resolution_source VARCHAR(32),created_at DATETIME(6),first_occurrence DATETIME(6),last_occurrence DATETIME(6),last_received_occurrence DATETIME(6),clear_distinct_count BIGINT); CREATE TABLE AM_AlertHistoryLabel(AlertHistoryID CHAR(36),Label VARCHAR(255),Value VARCHAR(255),INDEX(AlertHistoryID)); CREATE TABLE AM_AlertHistoryDelivery(AlertHistoryID CHAR(36),am_fingerprint VARCHAR(64),starts_at DATETIME(3));
+ INSERT INTO AM_AlertHistory VALUES ('h','CORRTEST_HISTORY_run419_compatible','fp','resolved','self_clear','2026-12-01 12:00:00','2026-12-01 12:00:00','2026-12-01 12:00:00','2026-12-01 12:00:00',1);
+ INSERT INTO AM_AlertHistoryLabel VALUES ('h','oscar_test_run_id','run419'),('h','oscar_test_event_id','run419-compatible-clear'),('h','sysuptimeinstance','1000'); INSERT INTO AM_AlertHistoryDelivery VALUES ('h','fp','2026-12-01 12:00:00');`)
+	for _, capability := range []bool{false, true} {
+		query, err := historyqual.HistorySQL(p, capability, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		output := strings.TrimSpace(run("USE " + schema + "; " + query))
+		lines := strings.Split(output, "\n")
+		if len(lines) != 3 {
+			t.Fatal(output)
+		}
+		var row struct {
+			Kind string              `json:"kind"`
+			Row  historyqual.History `json:"row"`
+		}
+		if err := json.Unmarshal([]byte(lines[1]), &row); err != nil {
+			t.Fatal(err)
+		}
+		if row.Row.ID != "h" || !row.Row.Clear || row.Row.Uptime != "1000" || !row.Row.First.Equal(p.Start) || (capability && row.Row.DistinctCount != 1) {
+			t.Fatal(row)
+		}
+	}
 	query, err := historyqual.ReceiptSQL(p, p.Start.Add(time.Minute), 100)
 	if err != nil {
 		t.Fatal(err)

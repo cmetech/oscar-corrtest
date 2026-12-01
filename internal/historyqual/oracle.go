@@ -7,13 +7,15 @@ import (
 
 // Snapshot contains only facts attributed by the collector to this run.
 type Snapshot struct {
-	RunID               string    `json:"runId"`
-	Target              string    `json:"target"`
-	SchemaClearSegments bool      `json:"schemaClearSegments"`
-	Truncated           bool      `json:"truncated"`
-	Receipts            []Receipt `json:"receipts"`
-	Histories           []History `json:"histories"`
-	Pairs               []Pair    `json:"pairs"`
+	Database            DatabaseInfo `json:"database"`
+	CollectedAt         time.Time    `json:"collectedAt"`
+	RunID               string       `json:"runId"`
+	Target              string       `json:"target"`
+	SchemaClearSegments bool         `json:"schemaClearSegments"`
+	Truncated           bool         `json:"truncated"`
+	Receipts            []Receipt    `json:"receipts"`
+	Histories           []History    `json:"histories"`
+	Pairs               []Pair       `json:"pairs"`
 }
 type History struct {
 	ID            string    `json:"id"`
@@ -43,7 +45,8 @@ func AssessCase(p Plan, name string, s Snapshot) Assessment {
 	if p.Validate() != nil || s.RunID != p.RunID || s.Target != p.Target || s.Truncated {
 		return result("INCONCLUSIVE", "invalid, mismatched or truncated evidence")
 	}
-	if name != "compatible" {
+	guarded := name == "guarded-trap" || name == "guarded-manual"
+	if name != "compatible" && !guarded {
 		return result("INCONCLUSIVE", "case oracle unavailable")
 	}
 	var events []Event
@@ -97,10 +100,10 @@ func AssessCase(p Plan, name string, s Snapshot) Assessment {
 		}
 	}
 	if len(histories) > 1 {
-		return result("FAIL", "compatible fresh clears created multiple History segments")
+		return result("FAIL", "source created multiple History rows")
 	}
-	if len(histories) != 1 || !s.SchemaClearSegments {
-		return result("INCONCLUSIVE", "missing History segment or distinct-count schema")
+	if len(histories) != 1 {
+		return result("INCONCLUSIVE", "missing History row")
 	}
 	expectedStarts := map[int64]bool{}
 	for _, e := range events {
@@ -127,6 +130,26 @@ func AssessCase(p Plan, name string, s Snapshot) Assessment {
 
 	if len(historyIDs) != 1 || !historyIDs[h.ID] {
 		return result("INCONCLUSIVE", "receipt targets differ from observed History segment")
+	}
+	if guarded {
+		for start := range expectedStarts {
+			found := false
+			for _, r := range s.Receipts {
+				if r.Source == source && r.NativeStart.UnixNano() == start && r.NativeFingerprint == fp && r.NativeState == "resolved" && r.State == "complete" && r.CallbackID != "" && r.Disposition == "guarded" && r.HistoryID == "" {
+					found = true
+				}
+			}
+			if !found {
+				return result("INCONCLUSIVE", "missing completed guarded NULL-History timeout")
+			}
+		}
+		if h.Clear || h.Status != "firing" {
+			return result("FAIL", "guarded timeout changed open History state")
+		}
+		return result("PASS", "fresh pairs timed out with guarded NULL-History outcomes and one open History row")
+	}
+	if !s.SchemaClearSegments {
+		return result("INCONCLUSIVE", "missing distinct-count schema")
 	}
 	latest := events[len(events)-1]
 	if latest.Uptime == nil || h.Uptime != strconv.FormatInt(*latest.Uptime, 10) {

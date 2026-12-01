@@ -11,11 +11,22 @@ import (
 func TestReceiptAttributionRequiresExactOwnedCallbackBinding(t *testing.T) {
 	p, _ := historyqual.Compile("run419", "lab", time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), 2, 15, 10)
 	req := p.Events[0].Request(p)
-	row := historyqual.ReceiptRow{ReceiptID: "history-receipt", DeliveryID: "source-delivery", CallbackID: "native-callback", CallbackSourceID: "source-delivery", BindingCallbackID: "native-callback", MemberCallbackID: "native-callback", Index: 0, BindingIndex: 0, MemberIndex: 0, Labels: req.Labels, NativeFingerprint: "abc", MemberFingerprint: "abc", NativeStart: req.StartsAt, MemberStart: req.StartsAt, AlertStart: req.StartsAt, NativeState: "resolved", MemberState: "resolved", ReceiptState: "complete", Disposition: "guarded"}
+	ref := historyqual.EpisodeRef{Authority: "a", Episode: "e", Generation: 1, Variant: 1}
+	row := historyqual.ReceiptRow{LifecycleSeq: 1, MemberSeq: 1, EpisodeRef: ref, MemberRef: ref, ReceiptID: "history-receipt", DeliveryID: "source-delivery", CallbackID: "native-callback", CallbackSourceID: "source-delivery", BindingCallbackID: "native-callback", MemberCallbackID: "native-callback", Index: 0, BindingIndex: 0, MemberIndex: 0, Labels: req.Labels, NativeFingerprint: "abc", MemberFingerprint: "abc", NativeStart: req.StartsAt, MemberStart: req.StartsAt, AlertStart: req.StartsAt, NativeState: "resolved", MemberState: "resolved", ReceiptState: "complete", Disposition: "guarded"}
 	receipt, owned, err := historyqual.AttributeReceipt(p, row, p.Start.Add(time.Second))
 	if err != nil || !owned || receipt.HistoryID != "" || receipt.Disposition != "guarded" {
 		t.Fatal(receipt, owned, err)
 	}
+	row.MemberSeq = 2
+	if _, _, err := historyqual.AttributeReceipt(p, row, p.Start); err == nil {
+		t.Fatal("mismatched lifecycle sequence accepted")
+	}
+	row.MemberSeq = 1
+	row.MemberRef.Generation = 2
+	if _, _, err := historyqual.AttributeReceipt(p, row, p.Start); err == nil {
+		t.Fatal("mismatched episode reference accepted")
+	}
+	row.MemberRef = ref
 	row.CallbackSourceID = "other"
 	if _, _, err := historyqual.AttributeReceipt(p, row, p.Start); err == nil {
 		t.Fatal("wrong callback source accepted")

@@ -23,14 +23,44 @@ func ReceiptSQL(p Plan, until time.Time, limit int) (string, error) {
 	alert := func(path string) string {
 		return "JSON_EXTRACT(CONVERT(b.body USING utf8mb4),CONCAT('$.alerts[',c.member_index,']." + path + "'))"
 	}
-	for _, f := range []struct{ name, path string }{{"bindingCallbackId", "delivery.delivery_id"}, {"bindingIndex", "index"}, {"nativeFingerprint", "delivery.native_variant.fingerprint"}, {"nativeStart", "delivery.native_variant.starts_at"}, {"nativeState", "delivery.state"}} {
+	for _, f := range []struct{ name, path string }{{"lifecycleSeq", "delivery.lifecycle_seq"}, {"episodeRef", "delivery.episode_ref"}, {"bindingCallbackId", "delivery.delivery_id"}, {"bindingIndex", "index"}, {"nativeFingerprint", "delivery.native_variant.fingerprint"}, {"nativeStart", "delivery.native_variant.starts_at"}, {"nativeState", "delivery.state"}} {
 		fields = append(fields, "'"+f.name+"',"+binding(f.path))
 	}
-	for _, f := range []struct{ name, path string }{{"memberCallbackId", "delivery.delivery_id"}, {"memberIndex", "index"}, {"memberFingerprint", "delivery.native_variant.fingerprint"}, {"memberStart", "delivery.native_variant.starts_at"}, {"memberState", "delivery.state"}} {
+	for _, f := range []struct{ name, path string }{{"memberSeq", "delivery.lifecycle_seq"}, {"memberRef", "delivery.episode_ref"}, {"memberCallbackId", "delivery.delivery_id"}, {"memberIndex", "index"}, {"memberFingerprint", "delivery.native_variant.fingerprint"}, {"memberStart", "delivery.native_variant.starts_at"}, {"memberState", "delivery.state"}} {
 		fields = append(fields, "'"+f.name+"',"+member(f.path))
 	}
 	fields = append(fields, "'labels',"+alert("labels"), "'alertStart',"+alert("startsAt"))
 	return "SET SESSION time_zone='+00:00';\nSTART TRANSACTION READ ONLY;\n" +
 		"SELECT /*+ MAX_EXECUTION_TIME(5000) */ JSON_OBJECT('kind','window','rows',COUNT(*)) FROM (" + window + ") bounded;\n" +
 		"SELECT /*+ MAX_EXECUTION_TIME(5000) */ JSON_OBJECT('kind','receipt','row',JSON_OBJECT(" + strings.Join(fields, ",") + ")) FROM (" + window + ") r JOIN AM_NativeCallbackReceipt c ON c.delivery_id=JSON_UNQUOTE(" + binding("delivery.delivery_id") + ") JOIN AM_NativeCallbackBatch b ON b.digest=c.batch_digest WHERE JSON_UNQUOTE(" + alert("labels.oscar_test_run_id") + ")='" + p.RunID + "' ORDER BY r.id;\nROLLBACK;\n", nil
+}
+
+// HistorySQL discovers only exact generated alert names carrying this run label.
+// The old schema path remains useful for measuring baseline row growth.
+func HistorySQL(p Plan, clearSchema bool, limit int) (string, error) {
+	if p.Validate() != nil || limit < 1 || limit > 5000 {
+		return "", fmt.Errorf("invalid History collection bounds")
+	}
+	names := []string{}
+	seen := map[string]bool{}
+	for _, e := range p.Events {
+		name := e.Request(p).Labels["alertname"]
+		if !seen[name] {
+			names = append(names, "'"+name+"'")
+			seen[name] = true
+		}
+	}
+	owned := fmt.Sprintf("SELECT h.ID FROM AM_AlertHistory h WHERE h.alertname IN (%s) AND h.created_at >= '%s' AND h.created_at <= '%s' AND EXISTS (SELECT 1 FROM AM_AlertHistoryLabel owned WHERE owned.AlertHistoryID=h.ID AND owned.Label='oscar_test_run_id' AND owned.Value='%s') ORDER BY h.ID LIMIT %d", strings.Join(names, ","), p.Start.Add(-time.Minute).Format("2006-01-02 15:04:05"), p.Start.Add(7*time.Hour).Format("2006-01-02 15:04:05"), p.RunID, limit+1)
+	label := func(name string) string {
+		return "(SELECT l.Value FROM AM_AlertHistoryLabel l WHERE l.AlertHistoryID=h.ID AND BINARY l.Label='" + name + "')"
+	}
+	stamp := func(expr string) string { return "DATE_FORMAT(" + expr + ",'%Y-%m-%dT%H:%i:%s.%fZ')" }
+	count := "0"
+	if clearSchema {
+		count = "h.clear_distinct_count"
+	}
+	return "SET SESSION time_zone='+00:00';\nSTART TRANSACTION READ ONLY;\n" +
+		"SELECT /*+ MAX_EXECUTION_TIME(5000) */ JSON_OBJECT('kind','historyWindow','rows',COUNT(*)) FROM (" + owned + ") ids;\n" +
+		"SELECT /*+ MAX_EXECUTION_TIME(5000) */ JSON_OBJECT('kind','history','row',JSON_OBJECT('id',h.ID,'source'," + label("oscar_test_event_id") + ",'fingerprint',h.fingerprint,'status',h.status,'clear',IF(h.resolution_source='self_clear',CAST('true' AS JSON),CAST('false' AS JSON)),'distinctCount'," + count + ",'first'," + stamp("h.first_occurrence") + ",'last'," + stamp("COALESCE(h.last_received_occurrence,h.last_occurrence)") + ",'uptime',COALESCE(" + label("sysuptimeinstance") + ",''))) FROM (" + owned + ") ids JOIN AM_AlertHistory h ON h.ID=ids.ID ORDER BY h.ID;\n" +
+		"SELECT /*+ MAX_EXECUTION_TIME(5000) */ JSON_OBJECT('kind','pair','row',JSON_OBJECT('historyId',d.AlertHistoryID,'fingerprint',d.am_fingerprint,'start'," + stamp("d.starts_at") + ")) FROM (" + owned + ") ids JOIN AM_AlertHistoryDelivery d ON d.AlertHistoryID=ids.ID ORDER BY d.AlertHistoryID,d.am_fingerprint,d.starts_at LIMIT 50001;\nROLLBACK;\n", nil
 }
