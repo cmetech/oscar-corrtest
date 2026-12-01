@@ -22,17 +22,20 @@ func MeasureDatabase(baseline DatabaseInfo, observations []DatabaseInfo) Databas
 		return result
 	}
 	previous := baseline
+	available := [3]bool{true, true, true}
+	values := func(c DatabaseCounters) [3]*uint64 { return [3]*uint64{c.Deadlocks, c.RowLockWaits, c.RowLockTimeMS} }
 	for _, current := range observations {
 		if !SameDatabaseBoot(previous, current) {
 			result.Status = "RESET"
 			return result
 		}
-		pairs := [][2]*uint64{{previous.Counters.Deadlocks, current.Counters.Deadlocks}, {previous.Counters.RowLockWaits, current.Counters.RowLockWaits}, {previous.Counters.RowLockTimeMS, current.Counters.RowLockTimeMS}}
-		for _, pair := range pairs {
-			if pair[0] == nil || pair[1] == nil {
-				return result
+		before, after := values(previous.Counters), values(current.Counters)
+		for i := range available {
+			if before[i] == nil || after[i] == nil {
+				available[i] = false
+				continue
 			}
-			if *pair[1] < *pair[0] {
+			if *after[i] < *before[i] {
 				result.Status = "RESET"
 				return result
 			}
@@ -43,10 +46,20 @@ func MeasureDatabase(baseline DatabaseInfo, observations []DatabaseInfo) Databas
 	if result.Seconds <= 0 {
 		return result
 	}
-	difference := func(a, b *uint64) *uint64 { n := *b - *a; return &n }
-	result.Deadlocks = difference(baseline.Counters.Deadlocks, previous.Counters.Deadlocks)
-	result.RowLockWaits = difference(baseline.Counters.RowLockWaits, previous.Counters.RowLockWaits)
-	result.RowLockTimeMS = difference(baseline.Counters.RowLockTimeMS, previous.Counters.RowLockTimeMS)
-	result.Status = "AVAILABLE"
+	first, last := values(baseline.Counters), values(previous.Counters)
+	outputs := [3]**uint64{&result.Deadlocks, &result.RowLockWaits, &result.RowLockTimeMS}
+	count := 0
+	for i, ok := range available {
+		if ok {
+			delta := *last[i] - *first[i]
+			*outputs[i] = &delta
+			count++
+		}
+	}
+	if count == 3 {
+		result.Status = "AVAILABLE"
+	} else if count > 0 {
+		result.Status = "PARTIAL"
+	}
 	return result
 }

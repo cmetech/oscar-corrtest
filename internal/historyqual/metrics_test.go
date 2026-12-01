@@ -17,7 +17,7 @@ func TestDatabaseCounterDeltasArePresenceAndResetAware(t *testing.T) {
 		t.Fatal(got)
 	}
 	b.Counters.Deadlocks = nil
-	if got := MeasureDatabase(a, []DatabaseInfo{b}); got.Status != "UNAVAILABLE" {
+	if got := MeasureDatabase(a, []DatabaseInfo{b}); got.Status != "PARTIAL" || got.Deadlocks != nil || got.RowLockWaits == nil || *got.RowLockWaits != 2 {
 		t.Fatal(got)
 	}
 	b.Counters.Deadlocks = u(2)
