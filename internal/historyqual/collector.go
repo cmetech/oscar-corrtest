@@ -18,9 +18,9 @@ type ReceiptRow struct {
 	CallbackSourceID  string            `json:"callbackSourceId"`
 	BindingCallbackID string            `json:"bindingCallbackId"`
 	MemberCallbackID  string            `json:"memberCallbackId"`
-	Index             int               `json:"index"`
-	BindingIndex      int               `json:"bindingIndex"`
-	MemberIndex       int               `json:"memberIndex"`
+	Index             *int              `json:"index"`
+	BindingIndex      *int              `json:"bindingIndex"`
+	MemberIndex       *int              `json:"memberIndex"`
 	Labels            map[string]string `json:"labels"`
 	NativeFingerprint string            `json:"nativeFingerprint"`
 	MemberFingerprint string            `json:"memberFingerprint"`
@@ -41,7 +41,7 @@ func AttributeReceipt(p Plan, r ReceiptRow, observed time.Time) (Receipt, bool, 
 	bad := func() (Receipt, bool, error) {
 		return Receipt{}, false, fmt.Errorf("owned callback/receipt correspondence invalid")
 	}
-	if r.LifecycleSeq == 0 || r.LifecycleSeq != r.MemberSeq || !r.EpisodeRef.valid() || r.EpisodeRef != r.MemberRef || p.Validate() != nil || observed.IsZero() || r.ReceiptID == "" || r.DeliveryID == "" || r.CallbackID == "" || r.CallbackID != r.BindingCallbackID || r.CallbackID != r.MemberCallbackID || r.DeliveryID != r.CallbackSourceID || r.Index < 0 || r.Index != r.BindingIndex || r.Index != r.MemberIndex || r.NativeFingerprint == "" || r.NativeFingerprint != r.MemberFingerprint || r.NativeStart.IsZero() || !r.NativeStart.Equal(r.MemberStart) || !r.NativeStart.Equal(r.AlertStart) || r.NativeState != r.MemberState || (r.NativeState != "firing" && r.NativeState != "resolved") {
+	if r.LifecycleSeq == 0 || r.LifecycleSeq != r.MemberSeq || !r.EpisodeRef.valid() || r.EpisodeRef != r.MemberRef || p.Validate() != nil || observed.IsZero() || r.ReceiptID == "" || r.DeliveryID == "" || r.CallbackID == "" || r.CallbackID != r.BindingCallbackID || r.CallbackID != r.MemberCallbackID || r.DeliveryID != r.CallbackSourceID || r.Index == nil || r.BindingIndex == nil || r.MemberIndex == nil || *r.Index < 0 || *r.Index != *r.BindingIndex || *r.Index != *r.MemberIndex || r.NativeFingerprint == "" || r.NativeFingerprint != r.MemberFingerprint || r.NativeStart.IsZero() || !r.NativeStart.Equal(r.MemberStart) || !r.NativeStart.Equal(r.AlertStart) || r.NativeState != r.MemberState || (r.NativeState != "firing" && r.NativeState != "resolved") {
 		return bad()
 	}
 	// Callback severity may become cleared on a resolve. Every other generated

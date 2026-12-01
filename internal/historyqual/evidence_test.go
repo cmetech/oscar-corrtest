@@ -162,6 +162,12 @@ func TestSmokeSamePollRequiresVerifiedNativeLifecycleOrdering(t *testing.T) {
 	if historyqual.ProveSmoke(p, []historyqual.Receipt{first, terminal, next}) == nil {
 		t.Fatal("cross-generation ordering accepted")
 	}
+	terminal.EpisodeRef = ref
+	terminal.ObservedAt = p.Start.Add(16 * time.Second)
+	next.ObservedAt = p.Start.Add(17 * time.Second)
+	if historyqual.ProveSmoke(p, []historyqual.Receipt{first, terminal, next}) == nil {
+		t.Fatal("predecessor terminal observed after next offer accepted")
+	}
 }
 
 func TestGuardedTimeoutOracleRequiresCompletedNullHistoryOutcome(t *testing.T) {
@@ -194,5 +200,46 @@ func TestGuardedTimeoutOracleRequiresCompletedNullHistoryOutcome(t *testing.T) {
 				t.Fatal("timeout cleared guarded History", got)
 			}
 		})
+	}
+}
+
+func TestDelayedProblemOraclePreservesRealRefire(t *testing.T) {
+	p, _ := historyqual.Compile("run419", "lab", time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), 2, 15, 10)
+	s := historyqual.Snapshot{RunID: p.RunID, Target: p.Target, SchemaClearSegments: true}
+	index := 0
+	for _, e := range p.Events {
+		if e.Case != "delayed" {
+			continue
+		}
+		req := e.Request(p)
+		id := fmt.Sprint("h", index)
+		fp := e.Source + "-fp"
+		h := historyqual.History{ID: id, Source: req.Labels["oscar_test_event_id"], Fingerprint: fp, Status: "firing", First: req.StartsAt, Last: req.StartsAt, Uptime: fmt.Sprint(*e.Uptime)}
+		if index == 0 {
+			h.Status = "resolved"
+			h.Clear = true
+			h.DistinctCount = 1
+			h.ResolutionSource = "self_clear"
+		}
+		if index == 1 {
+			h.Status = "resolved"
+			h.ResolutionSource = "trap_correlation_late"
+		}
+		s.Histories = append(s.Histories, h)
+		s.Receipts = append(s.Receipts, historyqual.Receipt{ID: id + "-r", CallbackID: id + "-c", Source: h.Source, NativeFingerprint: fp, NativeStart: req.StartsAt, NativeState: "firing", State: "complete", Disposition: "created", HistoryID: id})
+		s.Pairs = append(s.Pairs, historyqual.Pair{HistoryID: id, Fingerprint: fp, Start: req.StartsAt})
+		index++
+	}
+	if got := historyqual.AssessCase(p, "delayed", s); got.Verdict != "PASS" {
+		t.Fatal(got)
+	}
+	s.Histories[2].Status = "resolved"
+	if got := historyqual.AssessCase(p, "delayed", s); got.Verdict != "FAIL" {
+		t.Fatal("genuine refire incorrectly resolved", got)
+	}
+	s.Histories[2].Status = "firing"
+	s.Histories[1].ResolutionSource = "manual"
+	if got := historyqual.AssessCase(p, "delayed", s); got.Verdict != "FAIL" {
+		t.Fatal("manual cleanup substituted for late pairing", got)
 	}
 }

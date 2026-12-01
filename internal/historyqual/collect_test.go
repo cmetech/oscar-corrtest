@@ -11,12 +11,28 @@ import (
 func TestReceiptDecodeRejectsTruncationAndPreservesPendingWithoutHighWater(t *testing.T) {
 	p, _ := historyqual.Compile("run419", "lab", time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), 2, 15, 10)
 	ref := historyqual.EpisodeRef{Authority: "a", Episode: "e", Generation: 1, Variant: 1}
-	row := historyqual.ReceiptRow{ReceiptID: "r", DeliveryID: "s", CallbackID: "c", CallbackSourceID: "s", BindingCallbackID: "c", MemberCallbackID: "c", Labels: p.Events[0].Request(p).Labels, NativeFingerprint: "fp", MemberFingerprint: "fp", NativeStart: p.Start, MemberStart: p.Start, AlertStart: p.Start, NativeState: "resolved", MemberState: "resolved", ReceiptState: "pending", Disposition: "pending", LifecycleSeq: 1, MemberSeq: 1, EpisodeRef: ref, MemberRef: ref}
+	row := historyqual.ReceiptRow{Index: indexPointer(0), BindingIndex: indexPointer(0), MemberIndex: indexPointer(0), ReceiptID: "r", DeliveryID: "s", CallbackID: "c", CallbackSourceID: "s", BindingCallbackID: "c", MemberCallbackID: "c", Labels: p.Events[0].Request(p).Labels, NativeFingerprint: "fp", MemberFingerprint: "fp", NativeStart: p.Start, MemberStart: p.Start, AlertStart: p.Start, NativeState: "resolved", MemberState: "resolved", ReceiptState: "pending", Disposition: "pending", LifecycleSeq: 1, MemberSeq: 1, EpisodeRef: ref, MemberRef: ref}
 	raw, _ := json.Marshal(map[string]any{"kind": "receipt", "row": row})
 	input := "{\"kind\":\"window\",\"rows\":1}\n" + string(raw) + "\n"
 	facts, err := historyqual.DecodeReceipts(p, strings.NewReader(input), p.Start.Add(time.Second), 100)
 	if err != nil || len(facts) != 1 || facts[0].State != "pending" {
 		t.Fatal(facts, err)
+	}
+	for _, field := range []string{"index", "bindingIndex", "memberIndex"} {
+		for _, missing := range []bool{false, true} {
+			var object map[string]any
+			json.Unmarshal(raw, &object)
+			projection := object["row"].(map[string]any)
+			if missing {
+				delete(projection, field)
+			} else {
+				projection[field] = nil
+			}
+			mutated, _ := json.Marshal(object)
+			if _, err := historyqual.DecodeReceipts(p, strings.NewReader("{\"kind\":\"window\",\"rows\":1}\n"+string(mutated)), p.Start, 100); err == nil {
+				t.Fatalf("absent/null %s accepted for member zero", field)
+			}
+		}
 	}
 	if _, err := historyqual.DecodeReceipts(p, strings.NewReader(strings.Replace(input, "\"rows\":1", "\"rows\":101", 1)), p.Start, 100); err == nil {
 		t.Fatal("truncated collection accepted")

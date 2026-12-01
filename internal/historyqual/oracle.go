@@ -18,15 +18,16 @@ type Snapshot struct {
 	Pairs               []Pair       `json:"pairs"`
 }
 type History struct {
-	ID            string    `json:"id"`
-	Source        string    `json:"source"`
-	Fingerprint   string    `json:"fingerprint"`
-	Status        string    `json:"status"`
-	Clear         bool      `json:"clear"`
-	DistinctCount int       `json:"distinctCount"`
-	First         time.Time `json:"first"`
-	Last          time.Time `json:"last"`
-	Uptime        string    `json:"uptime"`
+	ResolutionSource string    `json:"resolutionSource"`
+	ID               string    `json:"id"`
+	Source           string    `json:"source"`
+	Fingerprint      string    `json:"fingerprint"`
+	Status           string    `json:"status"`
+	Clear            bool      `json:"clear"`
+	DistinctCount    int       `json:"distinctCount"`
+	First            time.Time `json:"first"`
+	Last             time.Time `json:"last"`
+	Uptime           string    `json:"uptime"`
 }
 type Pair struct {
 	HistoryID   string    `json:"historyId"`
@@ -44,6 +45,9 @@ func AssessCase(p Plan, name string, s Snapshot) Assessment {
 	result := func(v, why string) Assessment { return Assessment{name, v, why} }
 	if p.Validate() != nil || s.RunID != p.RunID || s.Target != p.Target || s.Truncated {
 		return result("INCONCLUSIVE", "invalid, mismatched or truncated evidence")
+	}
+	if name == "delayed" {
+		return assessSegments(p, name, s, []int{0, 1, 2}, map[int]string{1: "trap_correlation_late"})
 	}
 	guarded := name == "guarded-trap" || name == "guarded-manual"
 	if name != "compatible" && !guarded {

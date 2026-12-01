@@ -76,6 +76,9 @@ func ProveSmoke(p Plan, receipts []Receipt) error {
 	if next.LifecycleSeq == 0 || !next.EpisodeRef.valid() || first.LifecycleSeq == 0 || terminal.LifecycleSeq <= first.LifecycleSeq || !first.EpisodeRef.valid() || first.EpisodeRef != terminal.EpisodeRef {
 		return fmt.Errorf("native smoke lifecycle sequence or episode scope invalid")
 	}
+	if !terminal.ObservedAt.Before(p.Start.Add(time.Duration(p.Events[1].Send) * time.Second)) {
+		return fmt.Errorf("predecessor terminal was not observed before next offer")
+	}
 	if first.ObservedAt.IsZero() || !first.ObservedAt.Before(firstRequest.EndsAt) || terminal.ObservedAt.Before(first.ObservedAt) || !next.ObservedAt.After(terminal.ObservedAt) || !next.ObservedAt.Before(nextRequest.EndsAt) {
 		return fmt.Errorf("native smoke completion was not observed before expiry in sequence")
 	}

@@ -17,12 +17,14 @@ type CollectorOptions struct{ DefaultsFile, ExpectedHost, Binary string }
 type Collector struct {
 	options       CollectorOptions
 	firstComplete map[string]Receipt
+	baseline      *DatabaseInfo
 }
 type DatabaseInfo struct {
-	Host        string `json:"host"`
-	ServerID    string `json:"serverId"`
-	Uptime      uint64 `json:"uptime"`
-	ClearSchema bool   `json:"clearSchema"`
+	ServerTime  time.Time `json:"serverTime"`
+	Host        string    `json:"host"`
+	ServerID    string    `json:"serverId"`
+	Uptime      uint64    `json:"uptime"`
+	ClearSchema bool      `json:"clearSchema"`
 }
 
 func NewCollector(options CollectorOptions) (*Collector, error) {
@@ -75,27 +77,35 @@ func (c *Collector) query(ctx context.Context, sql string) ([]byte, error) {
 }
 
 func (c *Collector) Inspect(ctx context.Context) (DatabaseInfo, error) {
-	const sql = "START TRANSACTION READ ONLY; SELECT /*+ MAX_EXECUTION_TIME(5000) */ JSON_OBJECT('host',@@hostname,'serverId',@@server_uuid,'uptime',CAST((SELECT VARIABLE_VALUE FROM performance_schema.global_status WHERE VARIABLE_NAME='Uptime') AS UNSIGNED),'clearColumns',(SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='AM_AlertHistory' AND column_name IN ('clear_evidence_created_at','clear_distinct_count'))); ROLLBACK;"
+	const sql = "START TRANSACTION READ ONLY; SELECT /*+ MAX_EXECUTION_TIME(5000) */ JSON_OBJECT('serverTime',DATE_FORMAT(UTC_TIMESTAMP(6),'%Y-%m-%dT%H:%i:%s.%fZ'),'host',@@hostname,'serverId',@@server_uuid,'uptime',CAST((SELECT VARIABLE_VALUE FROM performance_schema.global_status WHERE VARIABLE_NAME='Uptime') AS UNSIGNED),'clearColumns',(SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='AM_AlertHistory' AND column_name IN ('clear_evidence_created_at','clear_distinct_count'))); ROLLBACK;"
 	raw, err := c.query(ctx, sql)
 	if err != nil {
 		return DatabaseInfo{}, err
 	}
 	var row struct {
-		Host         string `json:"host"`
-		ServerID     string `json:"serverId"`
-		ClearColumns int    `json:"clearColumns"`
-		Uptime       uint64 `json:"uptime"`
+		ServerTime   time.Time `json:"serverTime"`
+		Host         string    `json:"host"`
+		ServerID     string    `json:"serverId"`
+		ClearColumns int       `json:"clearColumns"`
+		Uptime       uint64    `json:"uptime"`
 	}
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.DisallowUnknownFields()
-	if d.Decode(&row) != nil || row.Host != c.options.ExpectedHost || row.ServerID == "" || (row.ClearColumns != 0 && row.ClearColumns != 2) {
+	if d.Decode(&row) != nil || row.ServerTime.IsZero() || row.Uptime < 5 || row.Host != c.options.ExpectedHost || row.ServerID == "" || (row.ClearColumns != 0 && row.ClearColumns != 2) {
 		return DatabaseInfo{}, fmt.Errorf("database identity or schema capability mismatch")
 	}
 	var extra any
 	if d.Decode(&extra) != io.EOF {
 		return DatabaseInfo{}, fmt.Errorf("unexpected database identity output")
 	}
-	return DatabaseInfo{Host: row.Host, ServerID: row.ServerID, Uptime: row.Uptime, ClearSchema: row.ClearColumns == 2}, nil
+	info := DatabaseInfo{ServerTime: row.ServerTime, Host: row.Host, ServerID: row.ServerID, Uptime: row.Uptime, ClearSchema: row.ClearColumns == 2}
+	if c.baseline != nil && !SameDatabaseBoot(*c.baseline, info) {
+		return DatabaseInfo{}, fmt.Errorf("database boot identity changed during qualification")
+	}
+	if c.baseline == nil {
+		c.baseline = &info
+	}
+	return info, nil
 }
 
 // Collect uses bounded independent read-only transactions. A concurrent change
@@ -150,4 +160,16 @@ func (c *Collector) Collect(ctx context.Context, p Plan) (Snapshot, error) {
 		}
 	}
 	return Snapshot{RunID: p.RunID, Target: p.Target, Database: after, CollectedAt: time.Now().UTC(), SchemaClearSegments: after.ClearSchema, Receipts: receipts, Histories: histories, Pairs: pairs}, nil
+}
+
+// SameDatabaseBoot uses server clock and integer uptime together. A persistent
+// UUID and increasing uptime alone cannot exclude a restart between observations.
+func SameDatabaseBoot(a, b DatabaseInfo) bool {
+	if a.Host != b.Host || a.ServerID != b.ServerID || a.ClearSchema != b.ClearSchema || a.Uptime < 5 || b.Uptime < 5 || a.ServerTime.IsZero() || b.ServerTime.IsZero() || b.ServerTime.Before(a.ServerTime) {
+		return false
+	}
+	bootA := a.ServerTime.Add(-time.Duration(a.Uptime) * time.Second)
+	bootB := b.ServerTime.Add(-time.Duration(b.Uptime) * time.Second)
+	delta := bootB.Sub(bootA)
+	return delta >= -2*time.Second && delta <= 2*time.Second
 }
