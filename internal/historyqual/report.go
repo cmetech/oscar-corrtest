@@ -8,26 +8,29 @@ import (
 )
 
 type Report struct {
-	EventParts                   []string       `json:"eventParts"`
-	Format                       string         `json:"format"`
-	RunID                        string         `json:"runId"`
-	Target                       string         `json:"target"`
-	EvidenceValid                bool           `json:"evidenceValid"`
-	Verdict                      string         `json:"verdict"`
-	CapacityVerdict              string         `json:"capacityVerdict"`
-	Smoke                        Assessment     `json:"smoke"`
-	Cases                        []Assessment   `json:"cases"`
-	Cleanup                      CleanupReport  `json:"cleanup"`
-	Offered                      int            `json:"offered"`
-	Accepted                     int            `json:"accepted"`
-	NativePairs                  int            `json:"nativePairs"`
-	CompleteReceipts             int            `json:"completeReceipts"`
-	Dispositions                 map[string]int `json:"dispositions"`
-	HistoryRows                  int            `json:"historyRows"`
-	MaxObservedCompletionSeconds float64        `json:"maxObservedCompletionSeconds"`
-	MaxReceiptAdmissionSeconds   float64        `json:"maxReceiptAdmissionSeconds"`
-	Gaps                         []string       `json:"gaps"`
-	Error                        string         `json:"error,omitempty"`
+	DatabaseMeasurement               DatabaseMeasurement `json:"databaseMeasurement"`
+	ObservedCompleteReceiptsPerSecond *float64            `json:"observedCompleteReceiptsPerSecond"`
+	ReceiptObservationSeconds         float64             `json:"receiptObservationSeconds"`
+	EventParts                        []string            `json:"eventParts"`
+	Format                            string              `json:"format"`
+	RunID                             string              `json:"runId"`
+	Target                            string              `json:"target"`
+	EvidenceValid                     bool                `json:"evidenceValid"`
+	Verdict                           string              `json:"verdict"`
+	CapacityVerdict                   string              `json:"capacityVerdict"`
+	Smoke                             Assessment          `json:"smoke"`
+	Cases                             []Assessment        `json:"cases"`
+	Cleanup                           CleanupReport       `json:"cleanup"`
+	Offered                           int                 `json:"offered"`
+	Accepted                          int                 `json:"accepted"`
+	NativePairs                       int                 `json:"nativePairs"`
+	CompleteReceipts                  int                 `json:"completeReceipts"`
+	Dispositions                      map[string]int      `json:"dispositions"`
+	HistoryRows                       int                 `json:"historyRows"`
+	MaxObservedCompletionSeconds      float64             `json:"maxObservedCompletionSeconds"`
+	MaxReceiptAdmissionSeconds        float64             `json:"maxReceiptAdmissionSeconds"`
+	Gaps                              []string            `json:"gaps"`
+	Error                             string              `json:"error,omitempty"`
 }
 
 func validateSnapshot(p Plan, s Snapshot) error {
@@ -225,6 +228,21 @@ func EvaluateLedger(p Plan, entries []Entry, readErr error) Report {
 				if !r.CreatedAt.IsZero() && !r.AdmittedAt.IsZero() {
 					report.MaxReceiptAdmissionSeconds = max(report.MaxReceiptAdmissionSeconds, r.AdmittedAt.Sub(r.CreatedAt).Seconds())
 				}
+			}
+		}
+		if baseline != nil {
+			observations := []DatabaseInfo{}
+			for _, snapshot := range snapshots {
+				if !snapshot.CollectedAt.After(qualification.CollectedAt) {
+					observations = append(observations, snapshot.Database)
+				}
+			}
+			report.DatabaseMeasurement = MeasureDatabase(*baseline, observations)
+			seconds := qualification.Database.ServerTime.Sub(baseline.ServerTime).Seconds()
+			if seconds > 0 {
+				rate := float64(report.CompleteReceipts) / seconds
+				report.ObservedCompleteReceiptsPerSecond = &rate
+				report.ReceiptObservationSeconds = seconds
 			}
 		}
 		report.NativePairs = len(pairs)

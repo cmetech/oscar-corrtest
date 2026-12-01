@@ -21,11 +21,12 @@ type Collector struct {
 	baseline      *DatabaseInfo
 }
 type DatabaseInfo struct {
-	ServerTime  time.Time `json:"serverTime"`
-	Host        string    `json:"host"`
-	ServerID    string    `json:"serverId"`
-	Uptime      uint64    `json:"uptime"`
-	ClearSchema bool      `json:"clearSchema"`
+	Counters    DatabaseCounters `json:"counters"`
+	ServerTime  time.Time        `json:"serverTime"`
+	Host        string           `json:"host"`
+	ServerID    string           `json:"serverId"`
+	Uptime      uint64           `json:"uptime"`
+	ClearSchema bool             `json:"clearSchema"`
 }
 
 func NewCollector(options CollectorOptions) (*Collector, error) {
@@ -78,17 +79,18 @@ func (c *Collector) query(ctx context.Context, sql string) ([]byte, error) {
 }
 
 func (c *Collector) Inspect(ctx context.Context) (DatabaseInfo, error) {
-	const sql = "START TRANSACTION READ ONLY; SELECT /*+ MAX_EXECUTION_TIME(5000) */ JSON_OBJECT('serverTime',DATE_FORMAT(UTC_TIMESTAMP(6),'%Y-%m-%dT%H:%i:%s.%fZ'),'host',@@hostname,'serverId',@@server_uuid,'uptime',CAST((SELECT VARIABLE_VALUE FROM performance_schema.global_status WHERE VARIABLE_NAME='Uptime') AS UNSIGNED),'clearColumns',(SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='AM_AlertHistory' AND column_name IN ('clear_evidence_created_at','clear_distinct_count'))); ROLLBACK;"
+	const sql = "START TRANSACTION READ ONLY; SELECT /*+ MAX_EXECUTION_TIME(5000) */ JSON_OBJECT('serverTime',DATE_FORMAT(UTC_TIMESTAMP(6),'%Y-%m-%dT%H:%i:%s.%fZ'),'host',@@hostname,'serverId',@@server_uuid,'uptime',CAST((SELECT VARIABLE_VALUE FROM performance_schema.global_status WHERE VARIABLE_NAME='Uptime') AS UNSIGNED),'counters',JSON_OBJECT('deadlocks',CAST((SELECT VARIABLE_VALUE FROM performance_schema.global_status WHERE VARIABLE_NAME='Innodb_deadlocks') AS UNSIGNED),'rowLockWaits',CAST((SELECT VARIABLE_VALUE FROM performance_schema.global_status WHERE VARIABLE_NAME='Innodb_row_lock_waits') AS UNSIGNED),'rowLockTimeMs',CAST((SELECT VARIABLE_VALUE FROM performance_schema.global_status WHERE VARIABLE_NAME='Innodb_row_lock_time') AS UNSIGNED),'currentRowLockWaits',CAST((SELECT VARIABLE_VALUE FROM performance_schema.global_status WHERE VARIABLE_NAME='Innodb_row_lock_current_waits') AS UNSIGNED)),'clearColumns',(SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='AM_AlertHistory' AND column_name IN ('clear_evidence_created_at','clear_distinct_count'))); ROLLBACK;"
 	raw, err := c.query(ctx, sql)
 	if err != nil {
 		return DatabaseInfo{}, err
 	}
 	var row struct {
-		ServerTime   time.Time `json:"serverTime"`
-		Host         string    `json:"host"`
-		ServerID     string    `json:"serverId"`
-		ClearColumns int       `json:"clearColumns"`
-		Uptime       uint64    `json:"uptime"`
+		Counters     DatabaseCounters `json:"counters"`
+		ServerTime   time.Time        `json:"serverTime"`
+		Host         string           `json:"host"`
+		ServerID     string           `json:"serverId"`
+		ClearColumns int              `json:"clearColumns"`
+		Uptime       uint64           `json:"uptime"`
 	}
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.DisallowUnknownFields()
@@ -99,7 +101,7 @@ func (c *Collector) Inspect(ctx context.Context) (DatabaseInfo, error) {
 	if d.Decode(&extra) != io.EOF {
 		return DatabaseInfo{}, fmt.Errorf("unexpected database identity output")
 	}
-	info := DatabaseInfo{ServerTime: row.ServerTime, Host: row.Host, ServerID: row.ServerID, Uptime: row.Uptime, ClearSchema: row.ClearColumns == 2}
+	info := DatabaseInfo{Counters: row.Counters, ServerTime: row.ServerTime, Host: row.Host, ServerID: row.ServerID, Uptime: row.Uptime, ClearSchema: row.ClearColumns == 2}
 	if c.baseline != nil && !SameDatabaseBoot(*c.baseline, info) {
 		return DatabaseInfo{}, fmt.Errorf("database boot identity changed during qualification")
 	}
