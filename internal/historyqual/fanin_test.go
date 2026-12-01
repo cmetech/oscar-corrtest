@@ -347,6 +347,11 @@ func TestFanInPrivateSnapshotPathStillRejectsNativeProofMismatch(t *testing.T) {
 }
 
 func TestFanInRepeatedNativePairDoesNotInflateFreshWriteRate(t *testing.T) {
+	for _, offset := range []int{0, 3600} {
+		t.Run(fmt.Sprintf("offset_%d", offset), func(t *testing.T) { checkFanInRepeatedNativePair(t, offset) })
+	}
+}
+func checkFanInRepeatedNativePair(t *testing.T, offset int) {
 	p, _ := historyqual.CompileFanIn("run", "lab", time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), 1, 8)
 	s := fanInSnapshot(t, p, 9)
 	for _, r := range s.Receipts {
@@ -356,6 +361,10 @@ func TestFanInRepeatedNativePairDoesNotInflateFreshWriteRate(t *testing.T) {
 			command := *proof.FanIn
 			proof.FanIn = &command
 			extra.Proof = &proof
+			extra.NativeStart = extra.NativeStart.In(time.FixedZone("equivalent", offset))
+			proof.NativeStart = extra.NativeStart
+			proof.MemberStart = extra.NativeStart
+			proof.AlertStart = extra.NativeStart
 			extra.ID += "-again"
 			extra.CallbackID += "-again"
 			extra.LifecycleSeq = 3
@@ -436,6 +445,7 @@ func TestFanInLateNotSentPreservesReadOnlyCleanup(t *testing.T) {
 	if !r.EvidenceValid || r.Verdict == "PASS" {
 		t.Fatalf("late unsent invalidated earlier sources: %+v", r)
 	}
+	beforeCleanupMeasurement := r.DatabaseMeasurement
 	directory := t.TempDir()
 	raw, _ := json.Marshal(p)
 	if err := os.WriteFile(filepath.Join(directory, "plan.json"), raw, 0600); err != nil {
@@ -459,6 +469,9 @@ func TestFanInLateNotSentPreservesReadOnlyCleanup(t *testing.T) {
 	r, err := historyqual.ObserveQualification(context.Background(), directory, p.Target, fanInRecollector{s})
 	if err != nil || r.Cleanup.Status != "CLEAN" || r.Verdict == "PASS" {
 		t.Fatalf("read-only cleanup failed: %v %+v", err, r)
+	}
+	if !reflect.DeepEqual(beforeCleanupMeasurement, r.DatabaseMeasurement) {
+		t.Fatal("cleanup changed qualification measurement interval", beforeCleanupMeasurement, r.DatabaseMeasurement)
 	}
 }
 

@@ -126,14 +126,14 @@ func ProveFanInRound(p Plan, s Snapshot, round int) error {
 		if !pair {
 			return fmt.Errorf("missing recorded native pair on hot History")
 		}
-		known[f.Source+"|"+f.NativeFingerprint+"|"+f.NativeStart.Format(time.RFC3339Nano)] = true
+		known[f.Source+"|"+f.NativeFingerprint+"|"+f.NativeStart.UTC().Format(time.RFC3339Nano)] = true
 		deadline := p.Start.Add(time.Duration(e.Send+15) * time.Second)
 		if !fanInTerminal(p, *f, s.Receipts, deadline) {
 			return fmt.Errorf("native variant predecessor unproved before next round")
 		}
 	}
 	for _, r := range s.Receipts {
-		if !known[r.Source+"|"+r.NativeFingerprint+"|"+r.NativeStart.Format(time.RFC3339Nano)] || r.State != "complete" {
+		if !known[r.Source+"|"+r.NativeFingerprint+"|"+r.NativeStart.UTC().Format(time.RFC3339Nano)] || r.State != "complete" {
 			return fmt.Errorf("unexpected or incomplete fan-in native source")
 		}
 	}
@@ -196,7 +196,7 @@ func MeasureFanIn(p Plan, s Snapshot) FanInMeasurement {
 			seen[r.ID] = true
 			seenCallbacks[r.CallbackID] = true
 			if r.NativeState == "firing" && r.HistoryID != "" && (r.Disposition == "created" || r.Disposition == "updated") {
-				pair := r.Source + "|" + r.NativeFingerprint + "|" + r.NativeStart.Format(time.RFC3339Nano)
+				pair := r.Source + "|" + r.NativeFingerprint + "|" + r.NativeStart.UTC().Format(time.RFC3339Nano)
 				if seenPairs[pair] {
 					w.RepeatedPairFiringReceipts++
 				} else {

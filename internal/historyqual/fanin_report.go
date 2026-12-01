@@ -156,7 +156,9 @@ func evaluateFanInLedger(p Plan, entries []Entry, readErr error) Report {
 			for _, h := range next.Histories {
 				historiesEver[h.ID] = h
 			}
-			databaseObservations = append(databaseObservations, next.Database)
+			if !finished {
+				databaseObservations = append(databaseObservations, next.Database)
+			}
 			if !finished {
 				qualified = next
 			}
