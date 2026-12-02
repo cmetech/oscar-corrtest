@@ -86,6 +86,20 @@ func AssessCleanup(p Plan, offers []Entry, snapshots []Snapshot) CleanupReport {
 		firing := map[EpisodeRef]Receipt{}
 		for _, snapshot := range snapshots {
 			for _, r := range snapshot.Receipts {
+				if p.Format == GuardFormat {
+					if r.Proof == nil {
+						continue
+					}
+					matches := true
+					for k, v := range request.Labels {
+						if r.Proof.Labels[k] != v {
+							matches = false
+						}
+					}
+					if !matches {
+						continue
+					}
+				}
 				if r.Source == source && r.NativeStart.Equal(request.StartsAt) && r.NativeState == "firing" && r.State == "complete" && r.EpisodeRef.valid() && r.LifecycleSeq > 0 {
 					prior, ok := firing[r.EpisodeRef]
 					if !ok || r.LifecycleSeq > prior.LifecycleSeq {

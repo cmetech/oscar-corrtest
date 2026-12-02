@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add `history-qualify guard-plan` for three bounded ordinary-source guard cases (OSC-419). Dependent offers require retained History and native terminal checkpoints; offline replay rejects changed checkpoints and unexpected callback outcomes while preserving separate cleanup evidence. Existing lifecycle and fan-in formats remain unchanged. No OSCAR schema or runtime configuration change. Live qualification requires distinct native callbacks to reach History; source suppression remains INCONCLUSIVE. See `docs/history-guard-variants.md`.
+
 - Add a closed `history-qualify fanin-plan` workload for repeated writes to shared History rows (OSC-419). Four native severity variants must prove common History ownership before bounded bursts; reports separate firing writes, guarded receipts, fixed-window rates and all-variant cleanup. Existing lifecycle plans remain compatible. Operator routing and external cleanup are required; no OSCAR runtime, schema or service credential change. See `docs/qualification/history-fanin.md`.
 
 - Correct `history-qualify` evidence collection for intentionally guarded/echo History receipts whose native binding is NULL (OSC-419). Validate their retained callback source-command identity and digest chain, preserving separate cleanup and coverage results. Existing bound receipt evidence remains readable; no OSCAR writer or schema changes.

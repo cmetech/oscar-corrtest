@@ -57,3 +57,20 @@ func TestHistoryFanInAgedPlanOffline(t *testing.T) {
 		t.Fatal(p, err)
 	}
 }
+
+func TestHistoryGuardPlanOfflineClosedCases(t *testing.T) {
+	var out, errs bytes.Buffer
+	a := New(&out, &errs, version.Info{}, nil)
+	path := filepath.Join(t.TempDir(), "plan.json")
+	args := []string{"history-qualify", "guard-plan", "--run-id", "guards", "--target", "isolated", "--output", path}
+	if code := a.Run(context.Background(), args); code != 0 {
+		t.Fatalf("%d: %s", code, errs.String())
+	}
+	p, err := historyqual.ReadPlan(path)
+	if err != nil || p.Format != historyqual.GuardFormat || len(p.Events) != 7 {
+		t.Fatal(p, err)
+	}
+	if code := a.Run(context.Background(), append(args, "--repeats", "9")); code != 2 {
+		t.Fatal("guard schedule override accepted", code)
+	}
+}

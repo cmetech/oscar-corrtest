@@ -19,6 +19,7 @@ import (
 
 // Entry is the secret-free append-only operator evidence record.
 type Entry struct {
+	GuardOffer                  *GuardOffer        `json:"guardOffer,omitempty"`
 	FixtureManifest             *FixtureManifest   `json:"fixtureManifest,omitempty"`
 	FixtureCompletion           *FixtureCompletion `json:"fixtureCompletion,omitempty"`
 	FixtureCompletionDocument   string             `json:"fixtureCompletionDocument,omitempty"`
@@ -110,6 +111,9 @@ func NewIngressWithCA(endpoint, key, caFile string) (*Ingress, error) {
 }
 
 func (c *Ingress) Send(ctx context.Context, p Plan, e Event, record Recorder) error {
+	if p.Format == GuardFormat {
+		return fmt.Errorf("guard source requires recorded phase timing")
+	}
 	if p.Validate() != nil || record == nil {
 		return fmt.Errorf("validated plan and durable recorder required")
 	}
@@ -125,6 +129,19 @@ func (c *Ingress) Send(ctx context.Context, p Plan, e Event, record Recorder) er
 	}
 	request := e.Request(p)
 	return c.send(ctx, e.ID, "offer", request, p.Start.Add(time.Duration(e.Send)*time.Second+2*time.Second), record)
+}
+
+// SendGuard uses the same ordinary ingress and durable offer recorder, with a
+// phase-derived transport deadline rather than changing source event time.
+func (c *Ingress) SendGuard(ctx context.Context, p Plan, e Event, phase GuardOffer, record Recorder) error {
+	if record == nil {
+		return fmt.Errorf("durable recorder required")
+	}
+	request, err := GuardRequest(p, e, phase)
+	if err != nil {
+		return err
+	}
+	return c.send(ctx, e.ID, "offer", request, phase.OfferAt.Add(2*time.Second), record)
 }
 
 func (c *Ingress) send(ctx context.Context, id, kind string, body Request, latest time.Time, record Recorder) error {

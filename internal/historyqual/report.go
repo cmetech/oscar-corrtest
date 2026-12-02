@@ -59,6 +59,9 @@ func validateSnapshot(p Plan, s Snapshot) error {
 		if !sources[h.Source] || h.ID == "" || histories[h.ID] || h.Fingerprint == "" || (h.Status != "firing" && h.Status != "resolved") {
 			return fmt.Errorf("History scope invalid")
 		}
+		if p.Format == GuardFormat && (h.GuardState == nil || h.GuardState.OccurrenceCount < 1 || h.GuardState.Severity == "" || (h.Status == "resolved") == h.GuardState.ResolvedAt.IsZero()) {
+			return fmt.Errorf("guard History state missing or inconsistent")
+		}
 		histories[h.ID] = true
 	}
 	for _, pair := range s.Pairs {
@@ -81,6 +84,12 @@ func EvaluateLedger(p Plan, entries []Entry, readErr error) Report {
 		"Authorized native auto-resolution and exact receipt-ID replay remain separate OSC-416 database-test coverage; this lane does not exercise them live.",
 		"Automatic public clear is deferred. External operator cleanup and read-only recollection are required; input acknowledgement or row deletion cannot establish CLEAN.",
 	}}
+	if p.Format == GuardFormat {
+		report.Format = GuardFormat
+	}
+	guardChanged := map[string]bool{}
+	guardPhases := map[string]GuardOffer{}
+	guardBefore := map[string]Snapshot{}
 	names := []string{}
 	seenNames := map[string]bool{}
 	for _, e := range p.Events {
@@ -104,6 +113,7 @@ func EvaluateLedger(p Plan, entries []Entry, readErr error) Report {
 	for _, e := range p.Events {
 		expected[e.ID] = e
 	}
+	lateGuardOffers := map[string]bool{}
 	offers := map[string]Entry{}
 	results := map[string]Entry{}
 	offerList := []Entry{}
@@ -134,9 +144,40 @@ func EvaluateLedger(p Plan, entries []Entry, readErr error) Report {
 			}
 			copy := *entry.Database
 			baseline = &copy
+
+		case "guard-ready":
+			event, ok := expected[entry.EventID]
+			if p.Format != GuardFormat || !ok || finished || awaiting != "" || entry.GuardOffer == nil || len(snapshots) == 0 || len(offers) >= len(p.Events) || p.Events[len(offers)].ID != entry.EventID {
+				return invalid("guard phase correspondence invalid")
+			}
+			if _, duplicate := guardPhases[entry.EventID]; duplicate {
+				return invalid("guard phase replay")
+			}
+			prior := snapshots[len(snapshots)-1]
+			phase, err := PrepareGuardOffer(p, event, prior.CollectedAt)
+			if err != nil || !reflect.DeepEqual(phase, *entry.GuardOffer) || entry.At.Before(prior.CollectedAt) || !entry.At.Before(phase.OfferAt) || AssessGuardCheckpoint(p, event.ID, prior).Verdict != "PASS" {
+				return invalid("guard prerequisite proof invalid")
+			}
+			guardPhases[event.ID] = phase
+			guardBefore[event.Case] = prior
 		case "offer":
 			event, ok := expected[entry.EventID]
-			if !ok || baseline == nil || !cleanupAccepted || finished || awaiting != "" || entry.Request == nil || !reflect.DeepEqual(*entry.Request, event.Request(p)) {
+			request := event.Request(p)
+			if p.Format == GuardFormat {
+				phase, found := guardPhases[event.ID]
+				if !found {
+					return invalid("guard offer lacks prerequisite")
+				}
+				var err error
+				request, err = GuardRequest(p, event, phase)
+				if err != nil {
+					return invalid("guard request invalid")
+				}
+				if len(snapshots) == 0 || AssessGuardCheckpoint(p, event.ID, snapshots[len(snapshots)-1]).Verdict != "PASS" {
+					guardChanged[event.Case] = true
+				}
+			}
+			if !ok || baseline == nil || !cleanupAccepted || finished || awaiting != "" || entry.Request == nil || !reflect.DeepEqual(*entry.Request, request) {
 				return invalid("offer differs from generated plan or run state")
 			}
 			if _, duplicate := offers[entry.EventID]; duplicate {
@@ -151,8 +192,14 @@ func EvaluateLedger(p Plan, entries []Entry, readErr error) Report {
 				return invalid("offer schedule reordered")
 			}
 			deadline := p.Start.Add(time.Duration(event.Send) * time.Second)
-			if entry.At.Before(deadline) || entry.At.After(deadline.Add(2*time.Second)) {
+			if p.Format == GuardFormat {
+				deadline = guardPhases[event.ID].OfferAt
+			}
+			if entry.At.Before(deadline) || (p.Format != GuardFormat && entry.At.After(deadline.Add(2*time.Second))) {
 				return invalid("offer pacing outside planned window")
+			}
+			if p.Format == GuardFormat && entry.At.After(deadline.Add(2*time.Second)) {
+				lateGuardOffers[event.ID] = true
 			}
 			if event.Case == "receipt-echo" || event.Case == "stale-echo" {
 				if len(snapshots) > 0 {
@@ -178,6 +225,18 @@ func EvaluateLedger(p Plan, entries []Entry, readErr error) Report {
 			}
 			if baseline == nil || !SameDatabaseBoot(*baseline, snapshot.Database) {
 				return invalid("database boot provenance changed")
+			}
+
+			if p.Format == GuardFormat && !finished {
+				for id := range guardPhases {
+					if _, sent := offers[id]; sent {
+						continue
+					}
+					event := expected[id]
+					if !guardCheckpointUnchanged(p, event, guardBefore[event.Case], snapshot) || AssessGuardCheckpoint(p, event.ID, snapshot).Verdict != "PASS" {
+						guardChanged[event.Case] = true
+					}
+				}
 			}
 			snapshots = append(snapshots, snapshot)
 			if !finished {
@@ -256,15 +315,22 @@ func EvaluateLedger(p Plan, entries []Entry, readErr error) Report {
 	allPass := true
 	anyFail := false
 	for i, name := range names {
-		complete := true
+		complete := !guardChanged[name]
 		for _, e := range p.Events {
 			if e.Case == name {
 				r, ok := results[e.ID]
-				complete = complete && ok && r.Outcome == "accepted"
+				complete = complete && ok && r.Outcome == "accepted" && !lateGuardOffers[e.ID]
+				if p.Format == GuardFormat {
+					f, err := guardFiring(p, e, qualification)
+					offer, found := offers[e.ID]
+					complete = complete && err == nil && found && !f.ReceivedAt.Before(offer.At)
+				}
 			}
 		}
 		if complete && qualification.RunID != "" {
-			if name == "receipt-echo" || name == "stale-echo" {
+			if p.Format == GuardFormat {
+				report.Cases[i] = AssessGuardCase(p, name, guardBefore[name], qualification)
+			} else if name == "receipt-echo" || name == "stale-echo" {
 				report.Cases[i] = AssessEcho(p, name, beforeEcho[name], qualification)
 			} else {
 				report.Cases[i] = AssessCase(p, name, qualification)
@@ -272,6 +338,9 @@ func EvaluateLedger(p Plan, entries []Entry, readErr error) Report {
 		}
 		allPass = allPass && report.Cases[i].Verdict == "PASS"
 		anyFail = anyFail || report.Cases[i].Verdict == "FAIL"
+	}
+	if p.Format == GuardFormat && len(report.Cases) > 0 && report.Cases[0].Verdict == "PASS" {
+		report.Smoke = Assessment{"guard variants", "PASS", "ordinary variant follows terminal predecessor with exact callback proof"}
 	}
 	if anyFail {
 		report.Verdict = "FAIL"

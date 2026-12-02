@@ -8,6 +8,7 @@ import (
 // ReceiptRow is a fixed, bounded projection of the receipt, its callback and the
 // corresponding retained batch member. It never contains a whole callback batch.
 type ReceiptRow struct {
+	GuardOrdinary     *bool               `json:"guardOrdinary,omitempty"`
 	FanIn             *FanInProof         `json:"fanIn,omitempty"`
 	DroppedSource     *DroppedSourceProof `json:"droppedSource,omitempty"`
 	AlertState        string              `json:"alertState,omitempty"`
@@ -57,6 +58,11 @@ func attributeReceipt(p Plan, r ReceiptRow, observed time.Time) (Receipt, bool, 
 	}
 	if p.Format == FanInFormat {
 		if err := validateFanInSource(p, r); err != nil {
+			return Receipt{}, false, err
+		}
+	}
+	if p.Format == GuardFormat {
+		if err := validateGuardSource(p, r); err != nil {
 			return Receipt{}, false, err
 		}
 	}
