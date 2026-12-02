@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Bounded operator-only OSC-419 hot-row receipt fixture; never invoked by the service."""
 import argparse
+import copy
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
@@ -168,9 +169,13 @@ def environment_value(capture, manifest, now):
     require(publication['publication_id'] == 'compatibility-baseline' and publication['generation'] == 0,
             'unsupported bootstrap publication')
     hex_digest(publication['digest'])
+    require(publication['digest'] == digest(compact({k:v for k,v in publication.items() if k!='digest'})),
+            'publication digest differs from original payload')
     reports = bootstrap['service_reports']
     require(len(reports) == 3 and {r['service'] for r in reports} == {'alertmanager','correlator','taskmanager'},
             'missing or duplicate bootstrap service report')
+    require(publication.get('compatibility',{}).get('service_reports') == reports,
+            'publication service inventory differs from bootstrap reports')
     fields = ('service','effective_entries','generic_patterns','snmp_patterns','skipped_generic_patterns',
               'skipped_snmp_patterns','legacy_exclusions','build_id','build_provenance','producer_contract')
     selected = []
@@ -183,7 +188,7 @@ def environment_value(capture, manifest, now):
             require(envelope['version']==1 and envelope['purpose']=='oscar-fingerprint-effective-baseline-v1' and
                     envelope['service']==report['service'], 'invalid baseline observation envelope')
             hex_digest(envelope['nonce']); hex_digest(envelope['mac'])
-            require(all(envelope['report'].get(field)==report[field] for field in fields),
+            require(envelope['report']=={k:v for k,v in report.items() if k!='observation_envelope'},
                     'observation report differs from published service inventory')
             # MAC authentication belongs to the authenticated endpoint, not an operator copy with no service key.
         selected.append({field:report[field] for field in fields})
@@ -196,7 +201,15 @@ def environment_value(capture, manifest, now):
         hex_digest(runtime['configDigest'])
         expected = 'not-applicable' if runtime['service']=='native-alertmanager' else 'compatibility'
         require(runtime['policyMode'] == expected, 'effective compatibility mode required')
-    return dict(publication={k:publication[k] for k in ('publication_id','generation','digest')},
+    # Preserve every semantic field, including unknown fields. Only these exact
+    # transport-attestation fields vary between authenticated observations.
+    stable_publication = copy.deepcopy(publication)
+    del stable_publication['digest']
+    for report in stable_publication['compatibility']['service_reports']:
+        if report['service'] != 'taskmanager':
+            del report['observation_envelope']['nonce']
+            del report['observation_envelope']['mac']
+    return dict(publication=stable_publication,
                 serviceReports=sorted(selected,key=lambda r:r['service']), runtimes=sorted(runtimes,key=lambda r:r['service']))
 
 
