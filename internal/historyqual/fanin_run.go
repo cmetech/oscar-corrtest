@@ -135,7 +135,9 @@ func runFanIn(ctx context.Context, o RunOptions) (runErr error) {
 	}
 	state := newFanInObservations()
 	var latest Snapshot
+	var observationStarted time.Time
 	observe := func() error {
+		observationStarted = now()
 		s, err := o.Observer.Collect(ctx, p)
 		if err != nil {
 			return err
@@ -155,14 +157,20 @@ func runFanIn(ctx context.Context, o RunOptions) (runErr error) {
 	}
 	waitUntil := func(at time.Time, collect bool) error {
 		for now().Before(at) {
-			d := at.Sub(now())
-			if d > 2*time.Second {
-				d = 2 * time.Second
-			}
-			if err := wait(ctx, d); err != nil {
-				return err
-			}
+			next := now().Add(2 * time.Second)
 			if collect {
+				// Collection work counts toward the interval; never replay missed ticks.
+				next = observationStarted.Add(2 * time.Second)
+			}
+			if next.After(at) {
+				next = at
+			}
+			if d := next.Sub(now()); d > 0 {
+				if err := wait(ctx, d); err != nil {
+					return err
+				}
+			}
+			if collect && now().Before(at) {
 				if err := observe(); err != nil {
 					return err
 				}

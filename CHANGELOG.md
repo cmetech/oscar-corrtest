@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Count collection time within fan-in observation polling intervals while preserving serial queries, fixed offers and strict predecessor-proof deadlines (OSC-419).
+
 - Compare aged fan-in fixture environments across fresh authenticated observations using the complete semantic publication, while validating original digests and full report bindings; retain policy, build, runtime, configuration and freshness drift gates (OSC-419).
 
 - Keep the repeated-alert integration test within its delayed subprocess fixture capacity while retaining the full receipt observation window and independent slow-sender rejection coverage (OSC-409).

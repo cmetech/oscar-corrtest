@@ -22,6 +22,8 @@ Start defaults to 30 seconds after plan generation; prepare the route first, or 
 
 The first round primes one major variant per key. The second calibrates all four variants against those rows. Subsequent measured rounds must first prove that every predecessor native episode reached its terminal callback. Trap-clear problem mode keeps the shared History rows open across native expiry. Each round uses fresh startsAt values; variant and round IDs stay in the external plan, never in identity-changing payload labels. A missing terminal, split History, unknown source, late schedule or changed database boot stops future offers. Accepted and uncertain sources remain cleanup responsibilities.
 
+Scheduled observations are serial and start no sooner than two seconds after the previous observation started; collection and evidence-recording time count toward that interval. Slow queries do not cause concurrent or catch-up polls. A scheduled query is not started at the fixed proof boundary. The runner still requires actual completed-receipt observation before the next round, not merely an earlier admission timestamp; a slow collection can therefore still stop the run. Explicit post-burst and fixture-readiness observations remain in place.
+
 At the largest profile there are 2,128 sources. The last burst starts at +495 seconds, its native validity ends at +505, the fixed measurement ends at +510, and default final observation ends at +540. The measured interval is +30 through +510: four complete 120-second windows. Sixteen keys produce a nominal 4.27 fresh firing offers/s; only actual completed History writes establish the observed rate. Native terminal guarded receipts add separate load and are never counted as History updates.
 
 ## Read the evidence

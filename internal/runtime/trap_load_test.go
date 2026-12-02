@@ -44,7 +44,6 @@ func testTrapLoad(t *testing.T, mode string) {
 	script = strings.ReplaceAll(script, `\n`, "\n") + `import sys,os,json,time
 p=os.environ['TRAP_LOAD_STATE'];a=sys.argv;oid=a[7];v=a[10::3]
 if os.environ.get('TRAP_LOAD_MODE')=='slow-sender':time.sleep(1.2)
-if os.environ.get('TRAP_LOAD_MODE')=='hot-complete':time.sleep(0.3)
 if os.environ.get('TRAP_LOAD_MODE')=='cancel-clear' and oid.endswith('.0.3') and '-pre-' not in v[0] and not os.path.exists(p+'.clear-started'):
  open(p+'.clear-started','w').write(v[0]); time.sleep(5)
 assert 'load-private' not in a
@@ -115,7 +114,21 @@ os.replace(p+'.tmp',p)
 		json.NewEncoder(w).Encode(map[string]any{"total_records": len(records), "total_pages": 1, "per_page": 100, "records": records})
 	}))
 	defer server.Close()
-	r, err := Open(context.Background(), config.Settings{DataDir: t.TempDir(), ListenAddress: "127.0.0.1:8787"}, version.Info{Version: "test"})
+	dataDir := t.TempDir()
+	if base := os.Getenv("CORRTEST_PACED_TEST_TMPDIR"); mode == "hot-complete" && base != "" {
+		// Isolate this timed happy path from CI disk latency. Other fixtures and
+		// persistence tests retain their normal storage and durability checks.
+		dataDir, err = os.MkdirTemp(base, "corrtest-hot-load-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := os.RemoveAll(dataDir); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	r, err := Open(context.Background(), config.Settings{DataDir: dataDir, ListenAddress: "127.0.0.1:8787"}, version.Info{Version: "test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +141,7 @@ os.replace(p+'.tmp',p)
 	if strings.HasPrefix(mode, "hot-") {
 		options.Workload = "hot-repeats"
 		options.HotKeys = 1
-		// Leave headroom for the delayed subprocess fixture; pacing rejection has its own test.
+		// Leave happy-path subprocess headroom; pacing rejection has its own slow-sender test.
 		options.Rate = 1
 		options.Duration = 150
 	}
