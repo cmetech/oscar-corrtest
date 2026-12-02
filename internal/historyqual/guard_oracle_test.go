@@ -213,3 +213,34 @@ func TestGuardEchoRejectsSourceBeforeCheckpointAndBoundTerminal(t *testing.T) {
 		}
 	}
 }
+
+func TestGuardStaleEchoPreservesBothResolvedRows(t *testing.T) {
+	p, _ := historyqual.CompileGuards("stale_result", "lab", time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC))
+	before := guardCreatedSnapshot(t, p, p.Events[2:4])
+	after := before
+	after.CollectedAt = p.Start.Add(230 * time.Second)
+	after.Database.ServerTime = after.CollectedAt
+	after.Database.Uptime = 330
+	after.Receipts = append(append([]historyqual.Receipt{}, before.Receipts...), guardDroppedFiring(t, p, p.Events[4], p.Start.Add(207*time.Second), "stale_echo_guarded"), guardReceipt(t, p, p.Events[4], p.Start.Add(217*time.Second), true))
+	for i := len(after.Receipts) - 2; i < len(after.Receipts); i++ {
+		proof := *after.Receipts[i].Proof
+		policy := *proof.FanIn
+		var decision map[string]any
+		_ = json.Unmarshal(policy.Decision, &decision)
+		decision["fingerprint"] = "problem-fp"
+		policy.Decision, _ = json.Marshal(decision)
+		policy.CommandFingerprint = "problem-fp"
+		proof.FanIn = &policy
+		after.Receipts[i].Proof = &proof
+	}
+	if got := historyqual.AssessGuardCase(p, "stale-echo", before, after); got.Verdict != "PASS" {
+		t.Fatal(got)
+	}
+	after.Histories = append([]historyqual.History{}, before.Histories...)
+	state := *after.Histories[0].GuardState
+	state.ResolvedAt = state.ResolvedAt.Add(time.Second)
+	after.Histories[0].GuardState = &state
+	if got := historyqual.AssessGuardCase(p, "stale-echo", before, after); got.Verdict != "FAIL" {
+		t.Fatal("stale guard resolution checkpoint changed", got)
+	}
+}
