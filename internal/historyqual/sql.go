@@ -14,7 +14,7 @@ func ReceiptSQL(p Plan, until time.Time, limit int) (string, error) {
 	}
 	// Identity was restricted to alphanumeric/underscore/hyphen by Validate;
 	// timestamps and limits are generated here, never arbitrary SQL input.
-	window := fmt.Sprintf("SELECT id,delivery_id,native_binding,history_id,state,disposition,created_at,admitted_at FROM AM_AlertHistoryWriteReceipt FORCE INDEX (ix_AM_AlertHistoryWriteReceipt_created_at) WHERE created_at >= '%s' AND created_at <= '%s' ORDER BY created_at,id LIMIT %d", p.Start.Add(-time.Minute).UTC().Format("2006-01-02 15:04:05.000000"), until.UTC().Format("2006-01-02 15:04:05.000000"), limit+1)
+	window := fmt.Sprintf("SELECT id,delivery_id,request_digest,native_binding,history_id,state,disposition,created_at,admitted_at FROM AM_AlertHistoryWriteReceipt FORCE INDEX (ix_AM_AlertHistoryWriteReceipt_created_at) WHERE created_at >= '%s' AND created_at <= '%s' ORDER BY created_at,id LIMIT %d", p.Start.Add(-time.Minute).UTC().Format("2006-01-02 15:04:05.000000"), until.UTC().Format("2006-01-02 15:04:05.000000"), limit+1)
 	fields := []string{"'receivedAt',DATE_FORMAT(c.received_at,'%Y-%m-%dT%H:%i:%s.%fZ')", "'createdAt',DATE_FORMAT(r.created_at,'%Y-%m-%dT%H:%i:%s.%fZ')", "'admittedAt',DATE_FORMAT(r.admitted_at,'%Y-%m-%dT%H:%i:%s.%fZ')", "'receiptId',CAST(r.id AS CHAR)", "'deliveryId',r.delivery_id", "'callbackId',c.delivery_id", "'callbackSourceId',c.source_delivery_id", "'index',c.member_index", "'receiptState',r.state", "'disposition',r.disposition", "'historyId',COALESCE(r.history_id,'')"}
 	binding := func(path string) string { return "JSON_EXTRACT(r.native_binding,'$." + path + "')" }
 	member := func(path string) string {
@@ -30,9 +30,25 @@ func ReceiptSQL(p Plan, until time.Time, limit int) (string, error) {
 		fields = append(fields, "'"+f.name+"',"+member(f.path))
 	}
 	fields = append(fields, "'labels',"+alert("labels"), "'alertStart',"+alert("startsAt"))
+	source := func(path string) string { return "JSON_EXTRACT(c.source,'$." + path + "')" }
+	command := func(path string) string { return "JSON_EXTRACT(c.manifest,'$.source_history_command." + path + "')" }
+	dropFields := []string{"'callbackState',c.state", "'receiptDigest',r.request_digest", "'sourceHistoryNull',IF(JSON_TYPE(" + source("history_id") + ")='NULL',CAST('true' AS JSON),CAST('false' AS JSON))"}
+	for _, f := range []struct{ name, path string }{{"sourceType", "type"}, {"sourceDeliveryId", "delivery_id"}, {"sourceCallbackId", "native_delivery_id"}, {"sourceDigest", "request_digest"}} {
+		dropFields = append(dropFields, "'"+f.name+"',"+source(f.path))
+	}
+	for _, f := range []struct{ name, path string }{{"commandDeliveryId", "delivery_id"}, {"commandDigest", "delivery_digest"}, {"commandCallbackId", "history.sourceDeliveryId"}, {"commandStart", "history.startsAt"}, {"commandStatus", "history.status"}, {"commandSourceStatus", "history.sourceStatus"}, {"commandAlertName", "history.alertname"}, {"commandLabels", "history.labels"}} {
+		dropFields = append(dropFields, "'"+f.name+"',"+command(f.path))
+	}
+	dropped := append(append([]string{}, fields...), "'alertState',"+alert("status"), "'droppedSource',JSON_OBJECT("+strings.Join(dropFields, ",")+")")
+	project := func(columns []string) string {
+		return "SELECT r.id AS receipt_id,JSON_OBJECT('kind','receipt','row',JSON_OBJECT(" + strings.Join(columns, ",") + ")) AS payload FROM (" + window + ") r "
+	}
+	owned := "JSON_UNQUOTE(" + alert("labels.oscar_test_run_id") + ")='" + p.RunID + "'"
+	bound := project(fields) + "JOIN AM_NativeCallbackReceipt c ON c.delivery_id=JSON_UNQUOTE(" + binding("delivery.delivery_id") + ") JOIN AM_NativeCallbackBatch b ON b.digest=c.batch_digest WHERE r.native_binding IS NOT NULL AND " + owned
+	unbound := project(dropped) + "JOIN AM_NativeCallbackReceipt c ON c.source_delivery_id=r.delivery_id JOIN AM_NativeCallbackBatch b ON b.digest=c.batch_digest WHERE r.native_binding IS NULL AND r.history_id IS NULL AND r.state='complete' AND r.disposition IN ('guarded','receipt_echo_guarded','stale_echo_guarded') AND " + owned
 	return "SET SESSION time_zone='+00:00';\nSTART TRANSACTION READ ONLY;\n" +
 		"SELECT /*+ MAX_EXECUTION_TIME(5000) */ JSON_OBJECT('kind','window','rows',COUNT(*)) FROM (" + window + ") bounded;\n" +
-		"SELECT /*+ MAX_EXECUTION_TIME(5000) */ JSON_OBJECT('kind','receipt','row',JSON_OBJECT(" + strings.Join(fields, ",") + ")) FROM (" + window + ") r JOIN AM_NativeCallbackReceipt c ON c.delivery_id=JSON_UNQUOTE(" + binding("delivery.delivery_id") + ") JOIN AM_NativeCallbackBatch b ON b.digest=c.batch_digest WHERE JSON_UNQUOTE(" + alert("labels.oscar_test_run_id") + ")='" + p.RunID + "' ORDER BY r.id;\nROLLBACK;\n", nil
+		fmt.Sprintf("SELECT /*+ MAX_EXECUTION_TIME(5000) */ payload FROM (%s UNION ALL %s) attributed ORDER BY receipt_id LIMIT %d;\nROLLBACK;\n", bound, unbound, limit+1), nil
 }
 
 // HistorySQL discovers only exact generated alert names carrying this run label.

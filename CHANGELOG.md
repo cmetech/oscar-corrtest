@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Correct `history-qualify` evidence collection for intentionally guarded/echo History receipts whose native binding is NULL (OSC-419). Validate their retained callback source-command identity and digest chain, preserving separate cleanup and coverage results. Existing bound receipt evidence remains readable; no OSCAR writer or schema changes.
+
 - Add the operator-only `history-qualify` CLI for repeated-clear, guarded timeout and echo History qualification (OSC-419). It records finite ordinary webhook offers, validates read-only native/History receipt evidence, and exports CorrTest bundles with separate functional, cleanup and capacity results. External operator cleanup is required; the observation command never resends. No service credential, scenario, database schema or migration change. See `docs/qualification/history-lifecycle.md`.
 
 - Plans moved to `cmetech/oscar-plans` (OSC-358). `docs/superpowers/`, `.superpowers/` and `.planning/` are removed and archived at `archive/oscar-corrtest/`; `docs/superpowers/README.md` points there. Docs only; no build, runtime or deployment change.
