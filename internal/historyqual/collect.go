@@ -51,6 +51,14 @@ func DecodeReceipts(p Plan, input io.Reader, observed time.Time, limit int) ([]R
 		if rows > *header.Rows || item.Kind != "receipt" || item.Rows != nil || item.Row == nil {
 			return nil, fmt.Errorf("receipt projection exceeds its window")
 		}
+		if item.Row.FanIn != nil {
+			// Match ledger encoding so JSON spacing/escaping cannot mimic changed facts.
+			decision, err := json.Marshal(item.Row.FanIn.Decision)
+			if err != nil {
+				return nil, fmt.Errorf("malformed receipt policy decision")
+			}
+			item.Row.FanIn.Decision = decision
+		}
 		fact, owned, err := attributeReceipt(p, *item.Row, observed)
 		if err != nil {
 			return nil, err
