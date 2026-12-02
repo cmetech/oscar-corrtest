@@ -44,3 +44,16 @@ func TestHistoryFanInPlanOfflineClosedBounds(t *testing.T) {
 		t.Fatal(p, err)
 	}
 }
+
+func TestHistoryFanInAgedPlanOffline(t *testing.T) {
+	var out, errs bytes.Buffer
+	a := New(&out, &errs, version.Info{}, nil)
+	path := filepath.Join(t.TempDir(), "plan.json")
+	if code := a.Run(context.Background(), []string{"history-qualify", "fanin-plan", "--run-id", "aged", "--target", "isolated", "--age-hot-receipts", "--output", path}); code != 0 {
+		t.Fatalf("%d: %s", code, errs.String())
+	}
+	p, err := historyqual.ReadPlan(path)
+	if err != nil || p.FixtureHoldSeconds != 900 {
+		t.Fatal(p, err)
+	}
+}

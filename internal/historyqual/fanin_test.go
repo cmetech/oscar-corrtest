@@ -77,9 +77,18 @@ func TestFanInRequiresEffectivePolicyAndExactVariant(t *testing.T) {
 
 func fanInSnapshot(t *testing.T, p historyqual.Plan, through int) historyqual.Snapshot {
 	t.Helper()
+	historyIDs := map[string]string{}
+	for k := 0; k < p.FanInKeys; k++ {
+		e := p.Events[k]
+		id := e.Case
+		if p.FixtureHoldSeconds > 0 {
+			id = fmt.Sprintf("12345678-1234-5678-1234-%012d", k)
+		}
+		historyIDs[e.Case] = id
+	}
 	s := historyqual.Snapshot{RunID: p.RunID, Target: p.Target, CollectedAt: p.Start.Add(time.Duration((through+1)*15) * time.Second)}
 	for _, e := range p.Events {
-		if e.Send/15 > through {
+		if testFanInRound(p, e) > through {
 			continue
 		}
 		q := e.Request(p)
@@ -87,7 +96,7 @@ func fanInSnapshot(t *testing.T, p historyqual.Plan, through int) historyqual.Sn
 		id := e.ID
 		policy := []byte(`{"fingerprint":"oscarfp","publication_id":"compatibility-baseline","generation":0,"serving_mode":"compatibility","mode":"excluded","used_fields":["alertname","correlation_key","oscar_test_event_id","oscar_test_harness","oscar_test_run_id","resolution_mode"]}`)
 		ref := historyqual.EpisodeRef{Authority: "a", Episode: id, Generation: 1, Variant: 1}
-		r := historyqual.ReceiptRow{ReceivedAt: q.StartsAt.Add(time.Second), CreatedAt: q.StartsAt.Add(time.Second), AdmittedAt: q.StartsAt.Add(2 * time.Second), LifecycleSeq: 1, MemberSeq: 1, EpisodeRef: ref, MemberRef: ref, ReceiptID: id, DeliveryID: id, CallbackID: id, CallbackSourceID: id, BindingCallbackID: id, MemberCallbackID: id, Index: indexPointer(0), BindingIndex: indexPointer(0), MemberIndex: indexPointer(0), Labels: q.Labels, NativeFingerprint: fp, MemberFingerprint: fp, NativeStart: q.StartsAt, MemberStart: q.StartsAt, AlertStart: q.StartsAt, NativeState: "firing", MemberState: "firing", ReceiptState: "complete", Disposition: "updated", HistoryID: e.Case, FanIn: &historyqual.FanInProof{ReceiptDigest: strings.Repeat("d", 64), CommandDigest: strings.Repeat("d", 64), CommandFingerprint: "oscarfp", Decision: policy}}
+		r := historyqual.ReceiptRow{ReceivedAt: q.StartsAt.Add(time.Second), CreatedAt: q.StartsAt.Add(time.Second), AdmittedAt: q.StartsAt.Add(2 * time.Second), LifecycleSeq: 1, MemberSeq: 1, EpisodeRef: ref, MemberRef: ref, ReceiptID: id, DeliveryID: id, CallbackID: id, CallbackSourceID: id, BindingCallbackID: id, MemberCallbackID: id, Index: indexPointer(0), BindingIndex: indexPointer(0), MemberIndex: indexPointer(0), Labels: q.Labels, NativeFingerprint: fp, MemberFingerprint: fp, NativeStart: q.StartsAt, MemberStart: q.StartsAt, AlertStart: q.StartsAt, NativeState: "firing", MemberState: "firing", ReceiptState: "complete", Disposition: "updated", HistoryID: historyIDs[e.Case], FanIn: &historyqual.FanInProof{ReceiptDigest: strings.Repeat("d", 64), CommandDigest: strings.Repeat("d", 64), CommandFingerprint: "oscarfp", Decision: policy}}
 		r.FanIn.CommandDeliveryID = id
 		r.FanIn.CommandCallbackID = id
 		f, _, err := historyqual.AttributeReceipt(p, r, q.StartsAt.Add(3*time.Second))
@@ -116,11 +125,11 @@ func fanInSnapshot(t *testing.T, p historyqual.Plan, through int) historyqual.Sn
 			t.Fatal(err)
 		}
 		s.Receipts = append(s.Receipts, f)
-		s.Pairs = append(s.Pairs, historyqual.Pair{HistoryID: e.Case, Fingerprint: fp, Start: q.StartsAt})
+		s.Pairs = append(s.Pairs, historyqual.Pair{HistoryID: historyIDs[e.Case], Fingerprint: fp, Start: q.StartsAt})
 	}
 	for k := 0; k < p.FanInKeys; k++ {
 		e := p.Events[k]
-		s.Histories = append(s.Histories, historyqual.History{ID: e.Case, Source: e.Request(p).Labels["oscar_test_event_id"], Fingerprint: "oscarfp", Status: "firing"})
+		s.Histories = append(s.Histories, historyqual.History{ID: historyIDs[e.Case], Source: e.Request(p).Labels["oscar_test_event_id"], Fingerprint: "oscarfp", Status: "firing"})
 	}
 	return s
 }
@@ -188,15 +197,19 @@ func fanInLedger(t *testing.T, p historyqual.Plan) []historyqual.Entry {
 	add(historyqual.Entry{Kind: "cleanup-responsibility", At: start, Outcome: "external"})
 	add(historyqual.Entry{Kind: "database-preflight", At: start, Database: &db})
 	for round := 0; round < p.Repeats+2; round++ {
-		at := p.Start.Add(time.Duration(round*15) * time.Second)
+		offset := round * 15
+		if round >= 2 {
+			offset += p.FixtureHoldSeconds
+		}
+		at := p.Start.Add(time.Duration(offset) * time.Second)
 		for _, e := range p.Events {
-			if e.Send/15 == round {
+			if testFanInRound(p, e) == round {
 				q := e.Request(p)
 				add(historyqual.Entry{Kind: "offer", At: at, EventID: e.ID, Endpoint: "http://localhost/api/v1/webhookreceiver/webhook/corrtest_ordinary_v1", Request: &q})
 			}
 		}
 		for _, e := range p.Events {
-			if e.Send/15 == round {
+			if testFanInRound(p, e) == round {
 				add(historyqual.Entry{Kind: "offer-result", At: at.Add(time.Second), EventID: e.ID, Outcome: "accepted", StatusCode: 200})
 			}
 		}
@@ -502,5 +515,34 @@ func TestFanInSlotWaitCannotDispatchLateSecondWave(t *testing.T) {
 	err := historyqual.RunQualification(context.Background(), historyqual.RunOptions{Plan: p, Directory: filepath.Join(t.TempDir(), "run"), ConfirmTarget: "lab", ExternalCleanup: true, Input: input, Observer: absentObserver{p: p, now: &origin, origin: origin}, Now: func() time.Time { return time.Unix(0, clock.Load()).UTC() }})
 	if err == nil || input.count.Load() != 8 {
 		t.Fatalf("late second wave dispatched: %v count=%d", err, input.count.Load())
+	}
+}
+
+func TestFanInAgedPlanHasFixedOperatorHold(t *testing.T) {
+	p, err := historyqual.CompileAgedFanIn("run", "lab", time.Now(), 16, 32)
+	if err != nil || p.Validate() != nil || p.FixtureHoldSeconds != 900 {
+		t.Fatal(p, err)
+	}
+	if p.Events[0].Send != 0 || p.Events[16].Send != 15 || p.Events[80].Send != 930 || p.Events[len(p.Events)-1].End != 1405 {
+		t.Fatal("hold changed source schedule")
+	}
+	p.FixtureHoldSeconds = 899
+	if p.Validate() == nil {
+		t.Fatal("arbitrary hold accepted")
+	}
+}
+
+func testFanInRound(p historyqual.Plan, e historyqual.Event) int {
+	offset := e.Send
+	if offset >= 30+p.FixtureHoldSeconds {
+		offset -= p.FixtureHoldSeconds
+	}
+	return offset / 15
+}
+func TestAgedFanInCannotPassWithoutOperatorHoldProof(t *testing.T) {
+	p, _ := historyqual.CompileAgedFanIn("run", "lab", time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC), 1, 1)
+	r := historyqual.EvaluateLedger(p, fanInLedger(t, p), nil)
+	if r.Verdict == "PASS" {
+		t.Fatal("aged qualification passed without hold/completion evidence")
 	}
 }

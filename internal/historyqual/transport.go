@@ -19,18 +19,23 @@ import (
 
 // Entry is the secret-free append-only operator evidence record.
 type Entry struct {
-	FanInDelta bool          `json:"fanInDelta,omitempty"`
-	Database   *DatabaseInfo `json:"database,omitempty"`
-	PlanDigest string        `json:"planDigest,omitempty"`
-	Sequence   int           `json:"sequence"`
-	At         time.Time     `json:"at"`
-	Kind       string        `json:"kind"`
-	EventID    string        `json:"eventId,omitempty"`
-	Endpoint   string        `json:"endpoint,omitempty"`
-	Request    *Request      `json:"request,omitempty"`
-	StatusCode int           `json:"statusCode,omitempty"`
-	Outcome    string        `json:"outcome,omitempty"`
-	Snapshot   *Snapshot     `json:"snapshot,omitempty"`
+	FixtureManifest             *FixtureManifest   `json:"fixtureManifest,omitempty"`
+	FixtureCompletion           *FixtureCompletion `json:"fixtureCompletion,omitempty"`
+	FixtureCompletionDocument   string             `json:"fixtureCompletionDocument,omitempty"`
+	FixtureCompletionModifiedAt *time.Time         `json:"fixtureCompletionModifiedAt,omitempty"`
+	FixtureConsumedDigest       string             `json:"fixtureConsumedDigest,omitempty"`
+	FanInDelta                  bool               `json:"fanInDelta,omitempty"`
+	Database                    *DatabaseInfo      `json:"database,omitempty"`
+	PlanDigest                  string             `json:"planDigest,omitempty"`
+	Sequence                    int                `json:"sequence"`
+	At                          time.Time          `json:"at"`
+	Kind                        string             `json:"kind"`
+	EventID                     string             `json:"eventId,omitempty"`
+	Endpoint                    string             `json:"endpoint,omitempty"`
+	Request                     *Request           `json:"request,omitempty"`
+	StatusCode                  int                `json:"statusCode,omitempty"`
+	Outcome                     string             `json:"outcome,omitempty"`
+	Snapshot                    *Snapshot          `json:"snapshot,omitempty"`
 }
 type Recorder func(Entry) error
 

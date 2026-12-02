@@ -2,6 +2,7 @@ package historyqual
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"reflect"
 	"sync"
@@ -82,6 +83,9 @@ func (s *fanInObservations) expand(delta Snapshot, full bool) (Snapshot, error) 
 
 func runFanIn(ctx context.Context, o RunOptions) (runErr error) {
 	p := o.Plan
+	if (p.FixtureHoldSeconds == 900) != (o.FixtureCompletionPath != "") {
+		return fmt.Errorf("aged mode requires a private completion path; fresh mode forbids it")
+	}
 	if p.Validate() != nil || p.Format != FanInFormat || o.ConfirmTarget != p.Target || !o.ExternalCleanup || o.Input == nil || o.Observer == nil {
 		return fmt.Errorf("validated fan-in target and cleanup acknowledgement required")
 	}
@@ -167,8 +171,54 @@ func runFanIn(ctx context.Context, o RunOptions) (runErr error) {
 		return nil
 	}
 	for round := 0; round < p.Repeats+2; round++ {
-		deadline := p.Start.Add(time.Duration(round*15) * time.Second)
-		if err := waitUntil(deadline, round > 0); err != nil {
+		deadline := p.Start.Add(time.Duration(fanInRoundOffset(p, round)) * time.Second)
+		if round == 2 && p.FixtureHoldSeconds == 900 {
+			if err := waitUntil(p.Start.Add(30*time.Second), true); err != nil {
+				return err
+			}
+			manifest, err := BuildFanInFixtureManifest(p, latest)
+			if err != nil {
+				return err
+			}
+			if !now().Before(manifest.CompletionDeadline) {
+				return fmt.Errorf("calibration missed fixture hold")
+			}
+			if err := writeFixtureManifest(o.Directory, manifest); err != nil {
+				return err
+			}
+			if err := ledger.Append(Entry{Kind: "fixture-hold", FixtureManifest: &manifest}); err != nil {
+				return err
+			}
+			if err := waitUntil(manifest.CompletionDeadline, true); err != nil {
+				return err
+			}
+			completion, document, modified, err := readFixtureCompletion(o.FixtureCompletionPath)
+			if err != nil {
+				return err
+			}
+			if modified.After(manifest.CompletionDeadline) || modified.Before(completion.CapturedAt.Add(-2*time.Second)) {
+				return fmt.Errorf("fixture completion file missed deadline")
+			}
+			if err := observe(); err != nil {
+				return err
+			}
+			if err := ValidateFanInFixtureCompletion(p, manifest, completion, latest, now()); err != nil {
+				return err
+			}
+			if err := consumeFixtureCompletion(o.FixtureCompletionPath, document); err != nil {
+				return err
+			}
+			if !now().Before(manifest.MeasuredStart) {
+				return fmt.Errorf("fixture validation missed measured start")
+			}
+			digest := sha256.Sum256([]byte(document))
+			if err := ledger.Append(Entry{Kind: "fixture-ready", FixtureCompletion: &completion, FixtureCompletionDocument: document, FixtureCompletionModifiedAt: &modified, FixtureConsumedDigest: fmt.Sprintf("%x", digest)}); err != nil {
+				return err
+			}
+			if err := waitUntil(deadline, false); err != nil {
+				return err
+			}
+		} else if err := waitUntil(deadline, round > 0); err != nil {
 			return err
 		}
 		if round > 0 {
@@ -185,7 +235,7 @@ func runFanIn(ctx context.Context, o RunOptions) (runErr error) {
 		var once sync.Once
 		var first error
 		for _, e := range p.Events {
-			if e.Send != round*15 {
+			if fanInEventRound(p, e) != round {
 				continue
 			}
 			if burst.Err() != nil {
@@ -227,7 +277,7 @@ func runFanIn(ctx context.Context, o RunOptions) (runErr error) {
 			return err
 		}
 	}
-	end := p.Start.Add(time.Duration((p.Repeats+2)*15) * time.Second)
+	end := p.Start.Add(time.Duration(fanInRoundOffset(p, p.Repeats+2)) * time.Second)
 	if err := waitUntil(end, true); err != nil {
 		return err
 	}

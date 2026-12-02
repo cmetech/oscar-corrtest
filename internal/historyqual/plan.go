@@ -15,15 +15,16 @@ const Format = "corrtest-history-lifecycle-v1"
 
 // Plan is a closed generated schedule; Validate rejects hand-edited requests.
 type Plan struct {
-	FanInKeys int       `json:"fanInKeys,omitempty"`
-	Format    string    `json:"format"`
-	RunID     string    `json:"runId"`
-	Target    string    `json:"target"`
-	Start     time.Time `json:"start"`
-	Repeats   int       `json:"repeats"`
-	Spacing   int       `json:"spacingSeconds"`
-	Validity  int       `json:"validitySeconds"`
-	Events    []Event   `json:"events"`
+	FixtureHoldSeconds int       `json:"fixtureHoldSeconds,omitempty"`
+	FanInKeys          int       `json:"fanInKeys,omitempty"`
+	Format             string    `json:"format"`
+	RunID              string    `json:"runId"`
+	Target             string    `json:"target"`
+	Start              time.Time `json:"start"`
+	Repeats            int       `json:"repeats"`
+	Spacing            int       `json:"spacingSeconds"`
+	Validity           int       `json:"validitySeconds"`
+	Events             []Event   `json:"events"`
 }
 
 type Event struct {
@@ -137,7 +138,7 @@ func Compile(runID, target string, start time.Time, repeats, spacing, validity i
 func (p Plan) Validate() error {
 	expected, err := Compile(p.RunID, p.Target, p.Start, p.Repeats, p.Spacing, p.Validity)
 	if p.Format == FanInFormat {
-		expected, err = CompileFanIn(p.RunID, p.Target, p.Start, p.FanInKeys, p.Repeats)
+		expected, err = compileFanIn(p.RunID, p.Target, p.Start, p.FanInKeys, p.Repeats, p.FixtureHoldSeconds)
 	}
 	if err != nil {
 		return err

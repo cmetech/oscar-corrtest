@@ -78,7 +78,7 @@ func ProveFanInRound(p Plan, s Snapshot, round int) error {
 	var policy []byte
 	known := map[string]bool{}
 	for _, e := range p.Events {
-		if e.Send/15 > round {
+		if fanInEventRound(p, e) > round {
 			continue
 		}
 		f, err := fanInFiring(p, e, s.Receipts)
@@ -167,7 +167,7 @@ type FanInMeasurement struct {
 // MeasureFanIn uses fixed 120-second windows, never first/last fast commit times.
 // A trailing partial window is reported but cannot certify sustained throughput.
 func MeasureFanIn(p Plan, s Snapshot) FanInMeasurement {
-	start := p.Start.Add(30 * time.Second)
+	start := fanInMeasuredStart(p)
 	end := start.Add(time.Duration(p.Repeats*15) * time.Second)
 	m := FanInMeasurement{Start: start, End: end, LastOffer: end.Add(-15 * time.Second), LastExpiry: end.Add(-5 * time.Second), Windows: []FanInWindow{}, SustainedVerdict: "INCONCLUSIVE", DatabaseTransactionOverlap: "UNKNOWN"}
 	if p.Validate() != nil || p.Format != FanInFormat {

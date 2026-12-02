@@ -8,6 +8,7 @@ import (
 )
 
 type Report struct {
+	Fixture                           *FixtureAssessment  `json:"fixture,omitempty"`
 	FanIn                             *FanInMeasurement   `json:"fanIn,omitempty"`
 	DatabaseMeasurement               DatabaseMeasurement `json:"databaseMeasurement"`
 	ObservedCompleteReceiptsPerSecond *float64            `json:"observedCompleteReceiptsPerSecond"`

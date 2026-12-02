@@ -1,6 +1,8 @@
 package historyqual
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"reflect"
 	"time"
 )
@@ -62,6 +64,12 @@ func evaluateFanInLedger(p Plan, entries []Entry, readErr error) Report {
 	offers := map[string]Entry{}
 	results := map[string]Entry{}
 	active := []Entry{}
+	var fixture *FixtureManifest
+	fixtureReady := false
+	if p.FixtureHoldSeconds > 0 {
+		r.Fixture = &FixtureAssessment{Status: "INCONCLUSIVE", MeasuredStart: fanInMeasuredStart(p)}
+		r.Gaps = append(r.Gaps, "Database counters cover the whole qualification including fixture preparation; use phase-labeled external observations for load-only comparisons.")
+	}
 	state := newFanInObservations()
 	historiesEver := map[string]History{}
 	lateOffers := map[string]bool{}
@@ -107,14 +115,17 @@ func evaluateFanInLedger(p Plan, entries []Entry, readErr error) Report {
 			if e.At.Before(deadline) || e.At.After(deadline.Add(2*time.Second)) {
 				lateOffers[e.EventID] = true
 			}
-			round := event.Send / 15
+			round := fanInEventRound(p, event)
+			if round >= 2 && p.FixtureHoldSeconds > 0 && !fixtureReady {
+				return bad("measured source lacks accepted fixture proof")
+			}
 			if round < lastRound || round > lastRound+1 {
 				return bad("burst reordered or skipped")
 			}
 			if round > lastRound {
 				if round > 0 {
 					for _, prior := range p.Events {
-						if prior.Send/15 == round-1 {
+						if fanInEventRound(p, prior) == round-1 {
 							result, ok := results[prior.ID]
 							if !ok || result.Outcome != "accepted" {
 								return bad("next burst before accepted predecessor")
@@ -162,6 +173,32 @@ func evaluateFanInLedger(p Plan, entries []Entry, readErr error) Report {
 			if !finished {
 				qualified = next
 			}
+		case "fixture-hold":
+			if p.FixtureHoldSeconds != 900 || fixture != nil || finished || lastRound != 1 || e.FixtureManifest == nil {
+				return bad("invalid fixture hold phase")
+			}
+			expected, err := BuildFanInFixtureManifest(p, latest)
+			if err != nil || documentDigest(expected) != documentDigest(*e.FixtureManifest) || e.At.Before(expected.HoldStart) || !e.At.Before(expected.CompletionDeadline) {
+				return bad("fixture manifest differs from proved calibration")
+			}
+			fixture = e.FixtureManifest
+		case "fixture-ready":
+			if fixture == nil || fixtureReady || finished || lastRound != 1 || e.FixtureCompletion == nil || e.FixtureCompletionModifiedAt == nil || len(e.FixtureCompletionDocument) > 1<<20 {
+				return bad("invalid fixture readiness phase")
+			}
+			var completion FixtureCompletion
+			digest := sha256.Sum256([]byte(e.FixtureCompletionDocument))
+			if strictJSON([]byte(e.FixtureCompletionDocument), &completion) != nil || documentDigest(completion) != documentDigest(*e.FixtureCompletion) || fmt.Sprintf("%x", digest) != e.FixtureConsumedDigest {
+				return bad("fixture completion document binding changed")
+			}
+			if e.FixtureCompletionModifiedAt.After(fixture.CompletionDeadline) || e.FixtureCompletionModifiedAt.Before(completion.CapturedAt.Add(-2*time.Second)) {
+				return bad("fixture completion file missed deadline")
+			}
+			if err := ValidateFanInFixtureCompletion(p, *fixture, completion, latest, e.At); err != nil {
+				return bad(err.Error())
+			}
+			fixtureReady = true
+			r.Fixture = &FixtureAssessment{Status: "PASS", DepthEvidence: "OPERATOR_VERIFIED_DEPTH", EnvironmentEvidence: "OPERATOR_VERIFIED_ENVIRONMENT", ManifestDigest: documentDigest(*fixture), CompletionDigest: e.FixtureConsumedDigest, Rows: len(fixture.Rows), FixtureReceiptsPerRow: fixtureDepth, MeasuredStart: fixture.MeasuredStart}
 		case "run-finished":
 			if finished || (e.Outcome != "complete" && e.Outcome != "inconclusive") {
 				return bad("invalid terminal run record")
@@ -220,7 +257,7 @@ func evaluateFanInLedger(p Plan, entries []Entry, readErr error) Report {
 	if ProveFanInRound(p, calibration, 1) == nil {
 		r.Smoke = Assessment{"fan-in calibration", "PASS", "four distinct native variants share each pinned open History"}
 	}
-	if len(lateOffers) == 0 && complete && finished && len(results) == len(p.Events) && r.Accepted == len(p.Events) && !qualified.CollectedAt.Before(measurement.End) {
+	if (p.FixtureHoldSeconds == 0 || fixtureReady) && len(lateOffers) == 0 && complete && finished && len(results) == len(p.Events) && r.Accepted == len(p.Events) && !qualified.CollectedAt.Before(measurement.End) {
 		if err := ProveFanInRound(p, qualified, p.Repeats+1); err == nil {
 			r.Verdict = "PASS"
 			r.Cases = []Assessment{{"same-history bursts", "PASS", "all fresh native sources and terminal predecessors proven on pinned rows"}}

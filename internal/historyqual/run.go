@@ -18,6 +18,7 @@ type Observer interface {
 type RunOptions struct {
 	Plan                     Plan
 	Directory, ConfirmTarget string
+	FixtureCompletionPath    string
 	ExternalCleanup          bool
 	Input                    Input
 	Observer                 Observer
@@ -42,6 +43,9 @@ func RunQualification(ctx context.Context, options RunOptions) (runErr error) {
 		return runFanIn(ctx, options)
 	}
 	p := options.Plan
+	if options.FixtureCompletionPath != "" {
+		return fmt.Errorf("fixture completion requires aged fan-in plan")
+	}
 	if p.Validate() != nil || options.ConfirmTarget != p.Target || !options.ExternalCleanup || options.Input == nil || options.Observer == nil {
 		return fmt.Errorf("validated isolated target and external cleanup acknowledgement required")
 	}

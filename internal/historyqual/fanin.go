@@ -11,8 +11,14 @@ const FanInFormat = "corrtest-history-fanin-v1"
 // CompileFanIn generates only bounded ordinary problem sources. Variant identity
 // lives in the plan: no variant/round label can accidentally change History identity.
 func CompileFanIn(runID, target string, start time.Time, keys, rounds int) (Plan, error) {
-	p := Plan{Format: FanInFormat, RunID: runID, Target: target, Start: start.UTC().Truncate(time.Second), FanInKeys: keys, Repeats: rounds, Spacing: 15, Validity: 10}
-	if !safeID.MatchString(runID) || !safeID.MatchString(target) || start.Year() < 2000 || start.Year() > 2100 || keys < 1 || keys > 16 || rounds < 1 || rounds > 32 {
+	return compileFanIn(runID, target, start, keys, rounds, 0)
+}
+func CompileAgedFanIn(runID, target string, start time.Time, keys, rounds int) (Plan, error) {
+	return compileFanIn(runID, target, start, keys, rounds, 900)
+}
+func compileFanIn(runID, target string, start time.Time, keys, rounds, hold int) (Plan, error) {
+	p := Plan{FixtureHoldSeconds: hold, Format: FanInFormat, RunID: runID, Target: target, Start: start.UTC().Truncate(time.Second), FanInKeys: keys, Repeats: rounds, Spacing: 15, Validity: 10}
+	if !safeID.MatchString(runID) || !safeID.MatchString(target) || start.Year() < 2000 || start.Year() > 2100 || keys < 1 || keys > 16 || rounds < 1 || rounds > 32 || (hold != 0 && hold != 900) {
 		return Plan{}, fmt.Errorf("invalid bounded native fan-in plan")
 	}
 	variants := []string{"major", "minor", "warning", "critical"}
@@ -22,7 +28,8 @@ func CompileFanIn(runID, target string, start time.Time, keys, rounds int) (Plan
 				if round == 0 && variant != 0 {
 					continue
 				}
-				p.Events = append(p.Events, Event{ID: fmt.Sprintf("fanin-%02d-%02d-%s", round, key, severity), Case: fmt.Sprintf("fanin-%02d", key), Source: "problem", Mode: "trap_clear", Send: round * 15, At: round * 15, End: round*15 + 10, Severity: severity})
+				offset := fanInRoundOffset(p, round)
+				p.Events = append(p.Events, Event{ID: fmt.Sprintf("fanin-%02d-%02d-%s", round, key, severity), Case: fmt.Sprintf("fanin-%02d", key), Source: "problem", Mode: "trap_clear", Send: offset, At: offset, End: offset + 10, Severity: severity})
 			}
 		}
 	}
@@ -107,4 +114,22 @@ func validateFanInSource(p Plan, r ReceiptRow) error {
 		}
 	}
 	return bad
+}
+
+func fanInRoundOffset(p Plan, round int) int {
+	offset := round * 15
+	if round >= 2 {
+		offset += p.FixtureHoldSeconds
+	}
+	return offset
+}
+func fanInEventRound(p Plan, e Event) int {
+	offset := e.Send
+	if offset >= 30+p.FixtureHoldSeconds {
+		offset -= p.FixtureHoldSeconds
+	}
+	return offset / 15
+}
+func fanInMeasuredStart(p Plan) time.Time {
+	return p.Start.Add(time.Duration(fanInRoundOffset(p, 2)) * time.Second)
 }
