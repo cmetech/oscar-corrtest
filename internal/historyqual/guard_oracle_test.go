@@ -88,3 +88,53 @@ func TestGuardVariantEchoRejectsMutationAndUnexpectedOwner(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestGuardOlderClearRequiresSameFullIdentityAndSeparateOlderSegment(t *testing.T) {
+	p, _ := historyqual.CompileGuards("older_result", "lab", time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC))
+	before := guardCreatedSnapshot(t, p, p.Events[5:6])
+	after := guardCreatedSnapshot(t, p, p.Events[5:7])
+	after.CollectedAt = p.Start.Add(390 * time.Second)
+	after.Database.ServerTime = after.CollectedAt
+	after.Database.Uptime = 490
+	after.Histories[1].Uptime = "900"
+	after.Receipts[2] = guardReceipt(t, p, p.Events[6], p.Start.Add(376*time.Second), false)
+	after.Receipts[3] = guardReceipt(t, p, p.Events[6], p.Start.Add(386*time.Second), true)
+	if got := historyqual.AssessGuardCase(p, "older-clear", before, after); got.Verdict != "PASS" {
+		t.Fatal(got)
+	}
+	after.Histories[1].IdentityLabels = `[["severity","warning"]]`
+	if got := historyqual.AssessGuardCase(p, "older-clear", before, after); got.Verdict == "PASS" {
+		t.Fatal("identity mismatch bypassed clock guard")
+	}
+}
+
+func TestGuardOlderClearRejectsChangedPredecessorAndUnprovedResponsibility(t *testing.T) {
+	p, _ := historyqual.CompileGuards("older_adverse", "lab", time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC))
+	before := guardCreatedSnapshot(t, p, p.Events[5:6])
+	makeAfter := func() historyqual.Snapshot {
+		s := guardCreatedSnapshot(t, p, p.Events[5:7])
+		s.CollectedAt = p.Start.Add(390 * time.Second)
+		s.Database.ServerTime = s.CollectedAt
+		s.Database.Uptime = 490
+		s.Histories[1].Uptime = "900"
+		s.Receipts[2] = guardReceipt(t, p, p.Events[6], p.Start.Add(376*time.Second), false)
+		s.Receipts[3] = guardReceipt(t, p, p.Events[6], p.Start.Add(386*time.Second), true)
+		return s
+	}
+	for _, mutate := range []func(*historyqual.Snapshot){
+		func(s *historyqual.Snapshot) { s.Histories[0].Last = s.Histories[1].Last },
+		func(s *historyqual.Snapshot) { s.Histories[1].Uptime = "1000" },
+		func(s *historyqual.Snapshot) { s.Histories[1].NotifierID = "changed" },
+		func(s *historyqual.Snapshot) { s.Pairs = s.Pairs[:1] },
+		func(s *historyqual.Snapshot) { s.Receipts = s.Receipts[:3] },
+		func(s *historyqual.Snapshot) {
+			s.Receipts[2] = guardReceipt(t, p, p.Events[6], p.Start.Add(356*time.Second), false)
+		},
+	} {
+		after := makeAfter()
+		mutate(&after)
+		if got := historyqual.AssessGuardCase(p, "older-clear", before, after); got.Verdict == "PASS" {
+			t.Fatal("invalid older evidence passed")
+		}
+	}
+}

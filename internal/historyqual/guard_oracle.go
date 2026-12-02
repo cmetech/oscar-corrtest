@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"strconv"
 )
 
 func guardIdentity(raw string, stable bool) (string, error) {
@@ -58,7 +59,10 @@ func AssessGuardCase(p Plan, name string, before, after Snapshot) Assessment {
 			events = append(events, e)
 		}
 	}
-	if len(events) < 2 || name == "older-clear" {
+	if name == "older-clear" {
+		return assessOlderGuard(p, before, after)
+	}
+	if len(events) < 2 {
 		return result("INCONCLUSIVE", "case oracle unavailable")
 	}
 	last := events[len(events)-1]
@@ -115,4 +119,90 @@ func AssessGuardCase(p Plan, name string, before, after Snapshot) Assessment {
 		return result("INCONCLUSIVE", "unexpected or missing original responsibility")
 	}
 	return result("PASS", "named ordinary guard preserved committed History and terminal responsibility")
+}
+
+func assessOlderGuard(p Plan, before, after Snapshot) Assessment {
+	result := func(v, why string) Assessment { return Assessment{"older-clear", v, why} }
+	if p.Format != GuardFormat || p.Validate() != nil {
+		return result("INCONCLUSIVE", "invalid guard plan")
+	}
+	firstEvent, lastEvent := p.Events[5], p.Events[6]
+	if AssessGuardCheckpoint(p, lastEvent.ID, before).Verdict != "PASS" || validateSnapshot(p, after) != nil || !SameDatabaseBoot(before.Database, after.Database) || !after.CollectedAt.After(before.CollectedAt) {
+		return result("INCONCLUSIVE", "invalid predecessor or final evidence")
+	}
+	first, err := guardFiring(p, firstEvent, before)
+	if err != nil {
+		return result("INCONCLUSIVE", "first source missing")
+	}
+	last, err := guardFiring(p, lastEvent, after)
+	if err != nil || last.Disposition != "created" || last.HistoryID == "" || last.HistoryID == first.HistoryID || last.NativeFingerprint == first.NativeFingerprint || last.Proof.FanIn.CommandFingerprint != first.Proof.FanIn.CommandFingerprint || !last.ReceivedAt.After(before.CollectedAt) || !guardTerminal(last, after) {
+		return result("INCONCLUSIVE", "distinct completed older segment and terminal required")
+	}
+	var old, newRow History
+	count := 0
+	for _, h := range after.Histories {
+		if h.Source != first.Source {
+			continue
+		}
+		count++
+		if h.ID == first.HistoryID {
+			old = h
+		}
+		if h.ID == last.HistoryID {
+			newRow = h
+		}
+	}
+	if count != 2 || old.ID == "" || newRow.ID == "" {
+		return result("INCONCLUSIVE", "two exact owned segments required")
+	}
+	left, err := guardIdentity(old.IdentityLabels, true)
+	if err != nil {
+		return result("INCONCLUSIVE", err.Error())
+	}
+	right, err := guardIdentity(newRow.IdentityLabels, true)
+	if err != nil || left != right || old.NotifierID != newRow.NotifierID || old.Fingerprint != newRow.Fingerprint {
+		return result("INCONCLUSIVE", "full stable consolidation identity differs")
+	}
+	q := lastEvent.Request(p)
+	if !newRow.Clear || newRow.Status != "resolved" || newRow.ResolutionSource != "self_clear" || newRow.DistinctCount != 1 || !newRow.First.Equal(q.StartsAt) || !newRow.Last.Equal(q.StartsAt) || newRow.Uptime != strconv.FormatInt(*lastEvent.Uptime, 10) {
+		return result("FAIL", "older clear segment clock or outcome differs")
+	}
+	for _, h := range before.Histories {
+		if h.ID == old.ID && !guardSameHistory(h, old) {
+			return result("FAIL", "original clear segment changed")
+		}
+	}
+	retained := after
+	retained.Histories = nil
+	retained.Pairs = nil
+	retained.Receipts = nil
+	for _, h := range after.Histories {
+		if h.ID != last.HistoryID {
+			retained.Histories = append(retained.Histories, h)
+		}
+	}
+	pairCount := 0
+	for _, pair := range after.Pairs {
+		if pair.HistoryID == last.HistoryID {
+			if pair.Fingerprint != last.NativeFingerprint || !pair.Start.Equal(last.NativeStart) {
+				return result("INCONCLUSIVE", "older segment occurrence identity differs")
+			}
+			pairCount++
+			continue
+		}
+		retained.Pairs = append(retained.Pairs, pair)
+	}
+	if pairCount != 1 {
+		return result("INCONCLUSIVE", "exact older occurrence owner missing")
+	}
+	for _, r := range after.Receipts {
+		if r.Source == last.Source && r.NativeFingerprint == last.NativeFingerprint && r.NativeStart.Equal(last.NativeStart) && r.EpisodeRef == last.EpisodeRef {
+			continue
+		}
+		retained.Receipts = append(retained.Receipts, r)
+	}
+	if AssessGuardCheckpoint(p, lastEvent.ID, retained).Verdict != "PASS" {
+		return result("INCONCLUSIVE", "unexpected or missing predecessor responsibility")
+	}
+	return result("PASS", "same consolidation identity retained separate older-clock clear segment")
 }
