@@ -47,6 +47,8 @@ func TestPackageArchivesIncludeAuthoringGuidesAndGeneratedSchema(t *testing.T) {
 	}
 	const version = "package-contract"
 	required := []string{
+		"oscar-corrtest/scripts/seed_fanin_receipts.py",
+		"oscar-corrtest/docs/qualification/history-fanin-fixture.md",
 		"oscar-corrtest/docs/scenario-authoring.md",
 		"oscar-corrtest/docs/builtins.md",
 		"oscar-corrtest/docs/operator.md",
