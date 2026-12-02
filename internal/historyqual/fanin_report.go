@@ -188,7 +188,7 @@ func evaluateFanInLedger(p Plan, entries []Entry, readErr error) Report {
 			}
 			var completion FixtureCompletion
 			digest := sha256.Sum256([]byte(e.FixtureCompletionDocument))
-			if strictJSON([]byte(e.FixtureCompletionDocument), &completion) != nil || documentDigest(completion) != documentDigest(*e.FixtureCompletion) || fmt.Sprintf("%x", digest) != e.FixtureConsumedDigest {
+			if decodeFixtureCompletion([]byte(e.FixtureCompletionDocument), &completion) != nil || documentDigest(completion) != documentDigest(*e.FixtureCompletion) || fmt.Sprintf("%x", digest) != e.FixtureConsumedDigest {
 				return bad("fixture completion document binding changed")
 			}
 			if e.FixtureCompletionModifiedAt.After(fixture.CompletionDeadline) || e.FixtureCompletionModifiedAt.Before(completion.CapturedAt.Add(-2*time.Second)) {

@@ -1,6 +1,7 @@
 package historyqual
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -206,7 +208,7 @@ func readFixtureCompletion(path string) (FixtureCompletion, string, time.Time, e
 	info, statErr := file.Stat()
 	raw, readErr := io.ReadAll(io.LimitReader(file, (1<<20)+1))
 	closeErr := file.Close()
-	if statErr != nil || readErr != nil || closeErr != nil || len(raw) > 1<<20 || strictJSON(raw, &c) != nil {
+	if statErr != nil || readErr != nil || closeErr != nil || len(raw) > 1<<20 || decodeFixtureCompletion(raw, &c) != nil {
 		return c, "", time.Time{}, fmt.Errorf("invalid private fixture completion")
 	}
 	return c, string(raw), info.ModTime().UTC(), nil
@@ -254,4 +256,60 @@ type FixtureAssessment struct {
 	Rows                  int       `json:"rows"`
 	FixtureReceiptsPerRow int       `json:"fixtureReceiptsPerRow"`
 	MeasuredStart         time.Time `json:"measuredStart"`
+}
+
+// Fixture attestations reject ambiguous object fields before Go's typed decoder
+// can apply last-value-wins (including its case-insensitive field matching).
+func decodeFixtureCompletion(raw []byte, completion *FixtureCompletion) error {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	var value func(int) error
+	value = func(depth int) error {
+		if depth > 64 {
+			return fmt.Errorf("fixture document exceeds nesting bound")
+		}
+		token, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		delimiter, compound := token.(json.Delim)
+		if !compound {
+			return nil
+		}
+		switch delimiter {
+		case '{':
+			seen := map[string]bool{}
+			for decoder.More() {
+				key, err := decoder.Token()
+				if err != nil {
+					return err
+				}
+				name, ok := key.(string)
+				if !ok {
+					return fmt.Errorf("invalid fixture object key")
+				}
+				name = strings.ToLower(name)
+				if seen[name] {
+					return fmt.Errorf("duplicate fixture object field")
+				}
+				seen[name] = true
+				if err := value(depth + 1); err != nil {
+					return err
+				}
+			}
+		case '[':
+			for decoder.More() {
+				if err := value(depth + 1); err != nil {
+					return err
+				}
+			}
+		default:
+			return fmt.Errorf("invalid fixture delimiter")
+		}
+		_, err = decoder.Token()
+		return err
+	}
+	if err := value(0); err != nil {
+		return err
+	}
+	return strictJSON(raw, completion)
 }

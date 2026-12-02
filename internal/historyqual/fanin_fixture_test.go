@@ -144,6 +144,19 @@ func TestAgedFanInLedgerRequiresBoundSingleUseReadyEvidence(t *testing.T) {
 	if !report.EvidenceValid || report.Verdict != "PASS" || report.Fixture == nil || report.Fixture.Status != "PASS" {
 		t.Fatalf("%+v", report)
 	}
+	t.Run("duplicate raw completion key", func(t *testing.T) {
+		altered := append([]historyqual.Entry{}, all...)
+		for i := range altered {
+			if altered[i].Kind == "fixture-ready" {
+				altered[i].FixtureCompletionDocument = strings.Replace(altered[i].FixtureCompletionDocument, `"writersRunning":true`, `"writersRunning":false,"writersRunning":true`, 1)
+				sum := sha256.Sum256([]byte(altered[i].FixtureCompletionDocument))
+				altered[i].FixtureConsumedDigest = fmt.Sprintf("%x", sum)
+			}
+		}
+		if historyqual.EvaluateLedger(p, altered, nil).Verdict == "PASS" {
+			t.Fatal("duplicate readiness field passed")
+		}
+	})
 	for _, kind := range []string{"fixture-hold", "fixture-ready"} {
 		t.Run("missing "+kind, func(t *testing.T) {
 			altered := []historyqual.Entry{}
