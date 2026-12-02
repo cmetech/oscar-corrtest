@@ -12,6 +12,8 @@ oscar-corrtest/docs/install.md
 oscar-corrtest/docs/operator.md
 oscar-corrtest/docs/builtins.md
 oscar-corrtest/docs/live-qualification.md
+oscar-corrtest/scripts/seed_fanin_receipts.py
+oscar-corrtest/docs/qualification/history-fanin-fixture.md
 oscar-corrtest/docs/receiver-checks.md
 oscar-corrtest/docs/scenario-authoring.md
 oscar-corrtest/docs/service-management.md

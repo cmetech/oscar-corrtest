@@ -51,7 +51,7 @@ func DecodeReceipts(p Plan, input io.Reader, observed time.Time, limit int) ([]R
 		if rows > *header.Rows || item.Kind != "receipt" || item.Rows != nil || item.Row == nil {
 			return nil, fmt.Errorf("receipt projection exceeds its window")
 		}
-		fact, owned, err := AttributeReceipt(p, *item.Row, observed)
+		fact, owned, err := attributeReceipt(p, *item.Row, observed)
 		if err != nil {
 			return nil, err
 		}

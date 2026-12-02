@@ -123,6 +123,29 @@ func TestReceiptSQLMySQLActualProjection(t *testing.T) {
 	if _, err := historyqual.DecodeReceipts(p, strings.NewReader(output), p.Start.Add(time.Minute), 100); err == nil {
 		t.Fatal("nonunique source neighbor accepted")
 	}
+	// Fan-in uses the same exact raw-member chain plus the actual command policy.
+	fan, _ := historyqual.CompileFanIn("fanin419", "lab", p.Start, 1, 1)
+	frequest := fan.Events[0].Request(fan)
+	delivery["state"] = "firing"
+	fbind, _ := json.Marshal(map[string]any{"delivery": delivery, "index": 0})
+	fbatch, _ := json.Marshal(map[string]any{"alerts": []any{map[string]any{"labels": frequest.Labels, "startsAt": frequest.StartsAt, "status": "firing"}}, "oscarNativeDeliveries": []any{map[string]any{"index": 0, "delivery": delivery}}})
+	decision := map[string]any{"fingerprint": "oscarfp", "publication_id": "compatibility-baseline", "generation": 0, "serving_mode": "compatibility", "mode": "excluded", "used_fields": []string{"alertname", "correlation_key", "oscar_test_event_id", "oscar_test_harness", "oscar_test_run_id", "resolution_mode"}}
+	fmanifest, _ := json.Marshal(map[string]any{"source_history_command": map[string]any{"delivery_id": "source-a", "delivery_digest": digest, "history": map[string]any{"sourceDeliveryId": "callback-a", "fingerprint": "oscarfp", "fingerprint_decision": decision}}})
+	run(fmt.Sprintf("USE %s; DELETE FROM AM_NativeCallbackReceipt WHERE delivery_id='neighbor'; UPDATE AM_NativeCallbackReceipt SET state='bound',manifest=CONVERT(X'%s' USING utf8mb4); UPDATE AM_NativeCallbackBatch SET body=X'%s'; UPDATE AM_AlertHistoryWriteReceipt SET native_binding=CONVERT(X'%s' USING utf8mb4),history_id='h',disposition='updated';", schema, hex.EncodeToString(fmanifest), hex.EncodeToString(fbatch), hex.EncodeToString(fbind)))
+	fquery, err := historyqual.ReceiptSQL(fan, fan.Start.Add(time.Minute), 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected := run("USE " + schema + "; " + fquery)
+	facts, err := historyqual.DecodeReceipts(fan, strings.NewReader(projected), fan.Start.Add(time.Minute), 100)
+	if err != nil || len(facts) != 1 || facts[0].Proof.FanIn == nil || facts[0].Proof.FanIn.CommandFingerprint != "oscarfp" {
+		t.Fatalf("fan-in source policy projection failed: %v %+v", err, facts)
+	}
+	run("USE " + schema + "; UPDATE AM_NativeCallbackReceipt SET manifest=JSON_SET(manifest,'$.source_history_command.history.fingerprint_decision.used_fields',JSON_ARRAY('severity'));")
+	if _, err := historyqual.DecodeReceipts(fan, strings.NewReader(run("USE "+schema+"; "+fquery)), fan.Start.Add(time.Minute), 100); err == nil {
+		t.Fatal("real policy including severity accepted")
+	}
+
 }
 
 // Exercise Collector's actual argument vector, including client initialization,

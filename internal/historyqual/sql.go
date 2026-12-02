@@ -32,6 +32,9 @@ func ReceiptSQL(p Plan, until time.Time, limit int) (string, error) {
 	fields = append(fields, "'labels',"+alert("labels"), "'alertStart',"+alert("startsAt"))
 	source := func(path string) string { return "JSON_EXTRACT(c.source,'$." + path + "')" }
 	command := func(path string) string { return "JSON_EXTRACT(c.manifest,'$.source_history_command." + path + "')" }
+	if p.Format == FanInFormat {
+		fields = append(fields, "'fanIn',JSON_OBJECT('commandDeliveryId',"+command("delivery_id")+",'commandCallbackId',"+command("history.sourceDeliveryId")+",'receiptDigest',r.request_digest,'commandDigest',"+command("delivery_digest")+",'commandFingerprint',"+command("history.fingerprint")+",'decision',"+command("history.fingerprint_decision")+")")
+	}
 	dropFields := []string{"'callbackState',c.state", "'receiptDigest',r.request_digest", "'sourceHistoryNull',IF(JSON_TYPE(" + source("history_id") + ")='NULL',CAST('true' AS JSON),CAST('false' AS JSON))"}
 	for _, f := range []struct{ name, path string }{{"sourceType", "type"}, {"sourceDeliveryId", "delivery_id"}, {"sourceCallbackId", "native_delivery_id"}, {"sourceDigest", "request_digest"}} {
 		dropFields = append(dropFields, "'"+f.name+"',"+source(f.path))
