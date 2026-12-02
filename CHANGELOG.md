@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Run repeated-alert Python fixture tests in temporary directories without writing bytecode, preserving the standalone source-input boundary check after CI tests (OSC-409).
+
 - Corrected the repeated-alert progress oracle: duplicate native episodes need not increment occurrence counts. Operator-only receipt sampling now requires fresh run-bound hot/control evidence, rejects database restarts and pre-hold increments, and leaves insufficient windows inconclusive. Added read-only sampler/submission helpers; short native repeat routing remains an explicit isolated-target setup step.
 
 - Added an operator-assisted repeated-alert SNMP workload (OSC-409): 1/10/100 fixed hot identities, ten unaged controls and holds up to six hours. The run primes exact History rows, pauses for an isolated-database receipt fixture, and accepts a single run-bound resume after writers restart. It pins the seeded History/native identities and checks completed ordinary receipt progress in fixed observation windows and reconciles final cleanup; existing mixed-lifecycle defaults are unchanged.
