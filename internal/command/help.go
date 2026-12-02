@@ -21,6 +21,17 @@ type helpTopic struct {
 }
 
 var helpTopics = map[string]helpTopic{
+	"history-qualify": {
+		usage:       "oscar-corrtest history-qualify <plan|fanin-plan|run|observe|report> [options]",
+		description: "Qualify ordinary History lifecycles with operator-owned read-only SQL evidence.",
+		commands:    []helpItem{{"plan", "Generate a private finite synthetic schedule offline."}, {"fanin-plan", "Generate bounded native variants targeting shared History rows."}, {"run", "Offer once through the pinned ordinary webhook and record evidence."}, {"observe", "Recollect after external cleanup without sending alerts."}, {"report", "Export a verified CorrTest evidence ZIP from the retained ledger."}},
+		notes:       []string{"Isolated targets only. Operator cleanup acknowledgement is mandatory before offers. No resume, retry or automatic clear.", "Exit 1: behavior failure; 2: invalid invocation; 3: inconclusive evidence; 4: case PASS with cleanup outstanding. Capacity is independently unqualified."},
+	},
+	"history-qualify plan":       {usage: "oscar-corrtest history-qualify plan --run-id <unique-id> --target <isolated-id> --output <new-plan.json> [--start <RFC3339>] [--repeats 3] [--spacing-seconds 90] [--validity-seconds 60]", description: "Generate the fixed lifecycle schedule without network access."},
+	"history-qualify fanin-plan": {usage: "oscar-corrtest history-qualify fanin-plan --run-id <unique-id> --target <isolated-id> --output <new-plan.json> [--start <RFC3339>] [--hot-keys 1] [--repeats 3] [--age-hot-receipts]", description: "Generate four native severity variants per shared History key; 1–16 keys and 1–32 measured rounds, fixed 15-second cadence."},
+	"history-qualify run":        {usage: "oscar-corrtest history-qualify run --plan <plan.json> --directory <new-directory> --webhook-url <ordinary-url> --api-key-env <variable> --mysql-defaults-file <private-file> --expected-db-host <hostname> --confirm-isolated-target <id> --external-cleanup [--ca-file <pem>] [--settle-seconds 30]", description: "Record finite real ingress offers and bounded read-only database observations.", notes: []string{"Use a MySQL account restricted to required SELECT access. Never pass literal credentials on the command line.", "Retain the directory even after interruption; source expiry does not clear guarded History alarms."}},
+	"history-qualify observe":    {usage: "oscar-corrtest history-qualify observe --directory <directory> --mysql-defaults-file <private-file> --expected-db-host <hostname> --confirm-isolated-target <id>", description: "Recollect terminal responsibility after normal operator cleanup; never resend."},
+	"history-qualify report":     {usage: "oscar-corrtest history-qualify report --directory <directory> --output <new-evidence.zip>", description: "Export ledger, plan and semantic results using CorrTest hash-verified evidence packaging."},
 	"test-pack": {
 		usage:       "oscar-corrtest test-pack <plan|run|observe-compact> [options]",
 		description: "Validate an original installed kit or run its fixed fifteen-input initial Flood audit scope.",
@@ -80,6 +91,7 @@ var helpTopics = map[string]helpTopic{
 			{"run", "Execute a correlation scenario against OSCAR."},
 			{"owned-existing-feed", "Plan or run a finite owned-lab Native/History identity check."},
 			{"test-pack", "Validate or run a verified installed initial Flood audit kit."},
+			{"history-qualify", "Qualify repeated clears and guarded History outcomes in an isolated lab."},
 			{"runs", "List, inspect, and delete preserved runs."},
 			{"cleanup", "Retry cleanup for a run."},
 			{"retention", "Preview or apply local run retention."},

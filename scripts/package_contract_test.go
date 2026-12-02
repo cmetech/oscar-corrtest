@@ -51,6 +51,8 @@ func TestPackageArchivesIncludeAuthoringGuidesAndGeneratedSchema(t *testing.T) {
 		"oscar-corrtest/scripts/hot_receipt_sampler.py",
 		"oscar-corrtest/scripts/submit_receipt_samples.py",
 		"oscar-corrtest/docs/repeated-alert-load.md",
+		"oscar-corrtest/scripts/seed_fanin_receipts.py",
+		"oscar-corrtest/docs/qualification/history-fanin-fixture.md",
 		"oscar-corrtest/docs/scenario-authoring.md",
 		"oscar-corrtest/docs/builtins.md",
 		"oscar-corrtest/docs/operator.md",
