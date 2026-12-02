@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Avoid redundant fan-in polls after the next burst's predecessor proof succeeds, while retaining fixed schedules, strict observation deadlines and the two-second send cutoff. Document the bounded mutable-state observation gap and keep fixture hold validation unchanged (OSC-419).
+
 - Count collection time within fan-in observation polling intervals while preserving serial queries, fixed offers and strict predecessor-proof deadlines (OSC-419).
 
 - Compare aged fan-in fixture environments across fresh authenticated observations using the complete semantic publication, while validating original digests and full report bindings; retain policy, build, runtime, configuration and freshness drift gates (OSC-419).
