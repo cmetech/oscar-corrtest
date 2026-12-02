@@ -198,8 +198,21 @@ func TestGoAgedManifestAcceptedByOperatorHelper(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	scripts := filepath.Join(dir, "scripts")
+	if err := os.Mkdir(scripts, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"seed_fanin_receipts.py", "test_seed_fanin_receipts.py"} {
+		raw, err := os.ReadFile(filepath.Join("../../scripts", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(scripts, name), raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	script := `import sys,pathlib
-sys.path.insert(0,str(pathlib.Path('../../scripts').resolve()))
+sys.path.insert(0,str(pathlib.Path(sys.argv[1])/'scripts'))
 from test_seed_fanin_receipts import fixture_inputs,call_baseline
 folder=pathlib.Path(sys.argv[1]);fixture_inputs(folder)
 for name in ('plan','manifest'):
@@ -207,9 +220,12 @@ for name in ('plan','manifest'):
 result=call_baseline(folder)
 if result.returncode: raise SystemExit(result.stderr)
 `
-	out, err := exec.Command("python3", "-c", script, dir).CombinedOutput()
+	out, err := exec.Command("python3", "-B", "-X", "pycache_prefix=", "-c", script, dir).CombinedOutput()
 	if err != nil {
 		t.Fatalf("Go/operator protocol mismatch: %v: %s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(scripts, "__pycache__")); !os.IsNotExist(err) {
+		t.Fatal("interop wrote bytecode into source inputs", err)
 	}
 }
 
