@@ -165,7 +165,7 @@ func TestReceiptSQLMySQLActualProjection(t *testing.T) {
 	if _, err := historyqual.DecodeReceipts(guard, strings.NewReader(run("USE "+schema+"; "+gquery)), guard.Start.Add(time.Minute), 100); err == nil {
 		t.Fatal("managed receipt presented as ordinary")
 	}
-	run("USE " + schema + "; ALTER TABLE AM_AlertHistory ADD notifier_id CHAR(36); UPDATE AM_AlertHistory SET alertname='CORRTEST_HISTORY_guard419_receipt-echo'; UPDATE AM_AlertHistoryLabel SET Value='guard419' WHERE Label='oscar_test_run_id'; INSERT INTO AM_AlertHistoryLabel VALUES('h','severity','info');")
+	run("USE " + schema + "; ALTER TABLE AM_AlertHistory ADD notifier_id CHAR(36), ADD resolved_at DATETIME(6), ADD occurrence_count BIGINT DEFAULT 1, ADD severity VARCHAR(50) DEFAULT 'info'; UPDATE AM_AlertHistory SET alertname='CORRTEST_HISTORY_guard419_receipt-echo'; UPDATE AM_AlertHistoryLabel SET Value='guard419' WHERE Label='oscar_test_run_id'; INSERT INTO AM_AlertHistoryLabel VALUES('h','severity','info');")
 	hquery, err := historyqual.HistorySQL(guard, true, 100)
 	if err != nil {
 		t.Fatal(err)
@@ -176,6 +176,10 @@ func TestReceiptSQLMySQLActualProjection(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(hlines[1]), &hrow); err != nil {
 		t.Fatal(err)
+	}
+	state, ok := hrow.Row["guardState"].(map[string]any)
+	if !ok || state["occurrenceCount"] != float64(1) || state["severity"] != "info" {
+		t.Fatalf("guard state absent: %+v", hrow.Row)
 	}
 	encoded, ok := hrow.Row["identityLabels"].(string)
 	if !ok || !strings.Contains(encoded, "severity") || !strings.Contains(encoded, "info") {

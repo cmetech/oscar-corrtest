@@ -48,7 +48,7 @@ func guardFiring(p Plan, e Event, s Snapshot) (Receipt, error) {
 
 func guardTerminal(f Receipt, s Snapshot) bool {
 	for _, r := range s.Receipts {
-		if r.Source == f.Source && r.NativeFingerprint == f.NativeFingerprint && r.NativeStart.Equal(f.NativeStart) && r.EpisodeRef == f.EpisodeRef && r.NativeState == "resolved" && r.State == "complete" && r.LifecycleSeq > f.LifecycleSeq && r.ID != f.ID && r.CallbackID != f.CallbackID && !r.ReceivedAt.Before(f.ReceivedAt) {
+		if r.Source == f.Source && r.NativeFingerprint == f.NativeFingerprint && r.NativeStart.Equal(f.NativeStart) && r.EpisodeRef == f.EpisodeRef && r.NativeState == "resolved" && r.State == "complete" && r.HistoryID == "" && r.Disposition == "guarded" && r.LifecycleSeq > f.LifecycleSeq && r.ID != f.ID && r.CallbackID != f.CallbackID && !r.ReceivedAt.Before(f.ReceivedAt) {
 			return true
 		}
 	}
@@ -77,6 +77,12 @@ func AssessGuardCheckpoint(p Plan, id string, s Snapshot) Assessment {
 	rows := map[string]History{}
 	for _, h := range s.Histories {
 		if sources[h.Source] {
+			if h.GuardState == nil || h.GuardState.OccurrenceCount < 1 || h.GuardState.Severity == "" || (h.Status == "resolved") == h.GuardState.ResolvedAt.IsZero() {
+				return result("INCONCLUSIVE", "History guard state missing or inconsistent")
+			}
+			if _, err := guardIdentity(h.IdentityLabels, false); err != nil {
+				return result("INCONCLUSIVE", "full persisted checkpoint identity missing")
+			}
 			rows[h.ID] = h
 		}
 	}

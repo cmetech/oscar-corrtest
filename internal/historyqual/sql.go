@@ -95,7 +95,7 @@ func HistorySQL(p Plan, clearSchema bool, limit int) (string, error) {
 	}
 	identityFields := ""
 	if p.Format == GuardFormat {
-		identityFields = ",'notifierId',COALESCE(h.notifier_id,''),'identityLabels',CAST((SELECT IF(COUNT(*)>128,NULL,JSON_ARRAYAGG(JSON_ARRAY(all_labels.Label,all_labels.Value))) FROM AM_AlertHistoryLabel all_labels WHERE all_labels.AlertHistoryID=h.ID) AS CHAR)"
+		identityFields = ",'guardState',JSON_OBJECT('resolvedAt'," + stamp("h.resolved_at") + ",'occurrenceCount',h.occurrence_count,'severity',h.severity),'notifierId',COALESCE(h.notifier_id,''),'identityLabels',CAST((SELECT IF(COUNT(*)>128,NULL,JSON_ARRAYAGG(JSON_ARRAY(all_labels.Label,all_labels.Value))) FROM AM_AlertHistoryLabel all_labels WHERE all_labels.AlertHistoryID=h.ID) AS CHAR)"
 	}
 	return "SET SESSION time_zone='+00:00';\nSTART TRANSACTION READ ONLY;\n" +
 		"SELECT /*+ MAX_EXECUTION_TIME(5000) */ JSON_OBJECT('kind','historyWindow','rows',COUNT(*)) FROM (" + owned + ") ids;\n" +

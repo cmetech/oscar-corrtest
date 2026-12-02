@@ -138,3 +138,74 @@ func TestGuardOlderClearRejectsChangedPredecessorAndUnprovedResponsibility(t *te
 		}
 	}
 }
+
+func TestGuardCheckpointRejectsChangedResolutionCountAndSeverity(t *testing.T) {
+	p, _ := historyqual.CompileGuards("checkpoint_fields", "lab", time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC))
+	before := guardFirstSnapshot(t, p)
+	for _, mutation := range []func(*historyqual.GuardHistoryState){
+		func(s *historyqual.GuardHistoryState) { s.ResolvedAt = s.ResolvedAt.Add(time.Second) },
+		func(s *historyqual.GuardHistoryState) { s.OccurrenceCount++ },
+		func(s *historyqual.GuardHistoryState) { s.Severity = "critical" },
+	} {
+		after := before
+		after.Histories = append([]historyqual.History{}, before.Histories...)
+		state := *before.Histories[0].GuardState
+		mutation(&state)
+		after.Histories[0].GuardState = &state
+		after.CollectedAt = p.Start.Add(30 * time.Second)
+		after.Database.ServerTime = after.CollectedAt
+		after.Database.Uptime = 130
+		after.Receipts = append(append([]historyqual.Receipt{}, before.Receipts...), guardDroppedFiring(t, p, p.Events[1], p.Start.Add(16*time.Second), "receipt_echo_guarded"), guardReceipt(t, p, p.Events[1], p.Start.Add(26*time.Second), true))
+		if got := historyqual.AssessGuardCase(p, "receipt-echo", before, after); got.Verdict == "PASS" {
+			t.Fatal("changed guard state passed")
+		}
+	}
+}
+
+func TestGuardEchoRejectsSourceBeforeCheckpointAndBoundTerminal(t *testing.T) {
+	p, _ := historyqual.CompileGuards("echo_order", "lab", time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC))
+	before := guardFirstSnapshot(t, p)
+	for _, boundTerminal := range []bool{false, true} {
+		after := before
+		after.CollectedAt = p.Start.Add(30 * time.Second)
+		after.Database.ServerTime = after.CollectedAt
+		after.Database.Uptime = 130
+		f := guardDroppedFiring(t, p, p.Events[1], p.Start.Add(16*time.Second), "receipt_echo_guarded")
+		terminal := guardReceipt(t, p, p.Events[1], p.Start.Add(26*time.Second), true)
+		var raw historyqual.ReceiptRow
+		if boundTerminal {
+			raw = *guardReceipt(t, p, p.Events[1], p.Start.Add(26*time.Second), false).Proof
+			raw.NativeState = "resolved"
+			raw.MemberState = "resolved"
+			raw.LifecycleSeq = 2
+			raw.MemberSeq = 2
+			raw.HistoryID = "unrelated"
+			raw.Disposition = "resolved"
+			raw.ReceiptID += "-terminal"
+			raw.CallbackID += "-terminal"
+			raw.DeliveryID = raw.ReceiptID
+			raw.CallbackSourceID = raw.DeliveryID
+			raw.BindingCallbackID = raw.CallbackID
+			raw.MemberCallbackID = raw.CallbackID
+			raw.FanIn.CommandDeliveryID = raw.DeliveryID
+			raw.FanIn.CommandCallbackID = raw.CallbackID
+			var err error
+			terminal, _, err = historyqual.AttributeReceipt(p, raw, p.Start.Add(26*time.Second))
+			if err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			raw = *f.Proof
+			raw.ReceivedAt = p.Start.Add(10 * time.Second)
+			var err error
+			f, _, err = historyqual.AttributeReceipt(p, raw, p.Start.Add(16*time.Second))
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		after.Receipts = append(append([]historyqual.Receipt{}, before.Receipts...), f, terminal)
+		if got := historyqual.AssessGuardCase(p, "receipt-echo", before, after); got.Verdict == "PASS" {
+			t.Error("invalid source order or bound terminal passed", boundTerminal)
+		}
+	}
+}

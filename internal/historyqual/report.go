@@ -59,6 +59,9 @@ func validateSnapshot(p Plan, s Snapshot) error {
 		if !sources[h.Source] || h.ID == "" || histories[h.ID] || h.Fingerprint == "" || (h.Status != "firing" && h.Status != "resolved") {
 			return fmt.Errorf("History scope invalid")
 		}
+		if p.Format == GuardFormat && (h.GuardState == nil || h.GuardState.OccurrenceCount < 1 || h.GuardState.Severity == "" || (h.Status == "resolved") == h.GuardState.ResolvedAt.IsZero()) {
+			return fmt.Errorf("guard History state missing or inconsistent")
+		}
 		histories[h.ID] = true
 	}
 	for _, pair := range s.Pairs {

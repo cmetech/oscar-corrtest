@@ -37,6 +37,14 @@ func guardSameHistory(a, b History) bool {
 	if err != nil || left != right {
 		return false
 	}
+	if a.GuardState == nil || b.GuardState == nil {
+		return false
+	}
+	aState, bState := *a.GuardState, *b.GuardState
+	aState.ResolvedAt = aState.ResolvedAt.UTC()
+	bState.ResolvedAt = bState.ResolvedAt.UTC()
+	a.GuardState = &aState
+	b.GuardState = &bState
 	a.IdentityLabels = ""
 	b.IdentityLabels = ""
 	// SQL and JSON may use different time locations for the same UTC instant.
@@ -79,7 +87,7 @@ func AssessGuardCase(p Plan, name string, before, after Snapshot) Assessment {
 	if name == "stale-echo" {
 		expected = "stale_echo_guarded"
 	}
-	if err != nil || next.Disposition != expected || next.HistoryID != "" || next.NativeFingerprint == first.NativeFingerprint || next.Proof.FanIn.CommandFingerprint != first.Proof.FanIn.CommandFingerprint || !guardTerminal(next, after) {
+	if err != nil || !next.ReceivedAt.After(before.CollectedAt) || next.Disposition != expected || next.HistoryID != "" || next.NativeFingerprint == first.NativeFingerprint || next.Proof.FanIn.CommandFingerprint != first.Proof.FanIn.CommandFingerprint || !guardTerminal(next, after) {
 		return result("INCONCLUSIVE", "named ordinary drop and distinct terminal variant required")
 	}
 	sources := map[string]bool{}

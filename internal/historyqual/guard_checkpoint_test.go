@@ -68,6 +68,7 @@ func guardFirstSnapshot(t *testing.T, p historyqual.Plan) historyqual.Snapshot {
 	}
 	raw, _ := json.Marshal(labels)
 	h := historyqual.History{ID: e.ID, Source: q.Labels["oscar_test_event_id"], Fingerprint: "history-fp", Status: "resolved", Clear: true, ResolutionSource: "self_clear", DistinctCount: 1, First: q.StartsAt, Last: q.StartsAt, Uptime: "1000", ClearEvidenceCreatedAt: p.Start.Add(time.Second), IdentityLabels: string(raw)}
+	h.GuardState = &historyqual.GuardHistoryState{ResolvedAt: at, OccurrenceCount: 1, Severity: e.Severity}
 	return historyqual.Snapshot{RunID: p.RunID, Target: p.Target, SchemaClearSegments: true, CollectedAt: at, Database: historyqual.DatabaseInfo{Host: "db", ServerID: "uuid", ClearSchema: true, ServerTime: at, Uptime: 112}, Histories: []historyqual.History{h}, Pairs: []historyqual.Pair{{HistoryID: h.ID, Fingerprint: e.ID, Start: q.StartsAt}}, Receipts: []historyqual.Receipt{guardReceipt(t, p, e, p.Start.Add(time.Second), false), guardReceipt(t, p, e, p.Start.Add(11*time.Second), true)}}
 }
 
@@ -113,6 +114,10 @@ func guardCreatedSnapshot(t *testing.T, p historyqual.Plan, events []historyqual
 			h.Uptime = "900"
 			h.ClearEvidenceCreatedAt = time.Time{}
 		}
+		h.GuardState = &historyqual.GuardHistoryState{OccurrenceCount: 1, Severity: e.Severity}
+		if h.Status == "resolved" {
+			h.GuardState.ResolvedAt = at.Add(time.Second)
+		}
 		labels := [][2]string{}
 		for k, v := range q.Labels {
 			labels = append(labels, [2]string{k, v})
@@ -139,6 +144,7 @@ func guardCreatedSnapshot(t *testing.T, p historyqual.Plan, events []historyqual
 	if len(events) == 2 && events[0].Case == "stale-echo" {
 		s.Histories[0].Status = "resolved"
 		s.Histories[0].ResolutionSource = "trap_correlation_late"
+		s.Histories[0].GuardState.ResolvedAt = s.CollectedAt.Add(-time.Second)
 	}
 	s.Database = historyqual.DatabaseInfo{Host: "db", ServerID: "uuid", ClearSchema: true, ServerTime: s.CollectedAt, Uptime: 100 + uint64(s.CollectedAt.Sub(p.Start)/time.Second)}
 	return s
@@ -163,6 +169,17 @@ func TestGuardCheckpointProtectsStaleAndOlderPreconditions(t *testing.T) {
 		s.Receipts = s.Receipts[:len(s.Receipts)-1]
 		if got := historyqual.AssessGuardCheckpoint(p, p.Events[tc.next].ID, s); got.Verdict == "PASS" {
 			t.Fatal("missing predecessor terminal accepted")
+		}
+	}
+}
+
+func TestGuardCheckpointRequiresFullPersistedIdentity(t *testing.T) {
+	p, _ := historyqual.CompileGuards("identity_barrier", "lab", time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC))
+	for _, labels := range []string{"", `[]`, `[["severity","info"],["severity","warning"]]`} {
+		s := guardFirstSnapshot(t, p)
+		s.Histories[0].IdentityLabels = labels
+		if got := historyqual.AssessGuardCheckpoint(p, p.Events[1].ID, s); got.Verdict == "PASS" {
+			t.Fatal("missing identity checkpoint passed")
 		}
 	}
 }

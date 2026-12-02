@@ -17,20 +17,26 @@ type Snapshot struct {
 	Histories           []History    `json:"histories"`
 	Pairs               []Pair       `json:"pairs"`
 }
+type GuardHistoryState struct {
+	ResolvedAt      time.Time `json:"resolvedAt"`
+	OccurrenceCount int64     `json:"occurrenceCount"`
+	Severity        string    `json:"severity"`
+}
 type History struct {
-	IdentityLabels         string    `json:"identityLabels,omitempty"`
-	NotifierID             string    `json:"notifierId,omitempty"`
-	ClearEvidenceCreatedAt time.Time `json:"clearEvidenceCreatedAt"`
-	ResolutionSource       string    `json:"resolutionSource"`
-	ID                     string    `json:"id"`
-	Source                 string    `json:"source"`
-	Fingerprint            string    `json:"fingerprint"`
-	Status                 string    `json:"status"`
-	Clear                  bool      `json:"clear"`
-	DistinctCount          int       `json:"distinctCount"`
-	First                  time.Time `json:"first"`
-	Last                   time.Time `json:"last"`
-	Uptime                 string    `json:"uptime"`
+	GuardState             *GuardHistoryState `json:"guardState,omitempty"`
+	IdentityLabels         string             `json:"identityLabels,omitempty"`
+	NotifierID             string             `json:"notifierId,omitempty"`
+	ClearEvidenceCreatedAt time.Time          `json:"clearEvidenceCreatedAt"`
+	ResolutionSource       string             `json:"resolutionSource"`
+	ID                     string             `json:"id"`
+	Source                 string             `json:"source"`
+	Fingerprint            string             `json:"fingerprint"`
+	Status                 string             `json:"status"`
+	Clear                  bool               `json:"clear"`
+	DistinctCount          int                `json:"distinctCount"`
+	First                  time.Time          `json:"first"`
+	Last                   time.Time          `json:"last"`
+	Uptime                 string             `json:"uptime"`
 }
 type Pair struct {
 	HistoryID   string    `json:"historyId"`
