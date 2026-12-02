@@ -46,6 +46,20 @@ func guardFiring(p Plan, e Event, s Snapshot) (Receipt, error) {
 	return found, nil
 }
 
+func guardReceiptOutcome(r, f Receipt) bool {
+	if r.State != "complete" {
+		return false
+	}
+	switch r.NativeState {
+	case "firing":
+		return r.HistoryID == f.HistoryID && r.Disposition == f.Disposition
+	case "resolved":
+		return r.HistoryID == "" && r.Disposition == "guarded" && r.LifecycleSeq > f.LifecycleSeq
+	default:
+		return false
+	}
+}
+
 func guardTerminal(f Receipt, s Snapshot) bool {
 	for _, r := range s.Receipts {
 		if r.Source == f.Source && r.NativeFingerprint == f.NativeFingerprint && r.NativeStart.Equal(f.NativeStart) && r.EpisodeRef == f.EpisodeRef && r.NativeState == "resolved" && r.State == "complete" && r.HistoryID == "" && r.Disposition == "guarded" && r.LifecycleSeq > f.LifecycleSeq && r.ID != f.ID && r.CallbackID != f.CallbackID && !r.ReceivedAt.Before(f.ReceivedAt) {
@@ -155,6 +169,9 @@ func AssessGuardCheckpoint(p Plan, id string, s Snapshot) Assessment {
 		known := false
 		for _, f := range owners {
 			if r.Source == f.Source && r.NativeFingerprint == f.NativeFingerprint && r.NativeStart.Equal(f.NativeStart) && r.EpisodeRef == f.EpisodeRef {
+				if !guardReceiptOutcome(r, f) {
+					return result("INCONCLUSIVE", "unexpected predecessor callback outcome")
+				}
 				known = true
 			}
 		}

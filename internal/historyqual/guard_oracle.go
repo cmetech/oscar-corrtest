@@ -119,6 +119,9 @@ func AssessGuardCase(p Plan, name string, before, after Snapshot) Assessment {
 	retained.Receipts = nil
 	for _, r := range after.Receipts {
 		if r.Source == source && r.NativeFingerprint == next.NativeFingerprint && r.NativeStart.Equal(next.NativeStart) && r.EpisodeRef == next.EpisodeRef {
+			if !guardReceiptOutcome(r, next) {
+				return result("INCONCLUSIVE", "unexpected variant callback outcome")
+			}
 			continue
 		}
 		retained.Receipts = append(retained.Receipts, r)
@@ -205,6 +208,9 @@ func assessOlderGuard(p Plan, before, after Snapshot) Assessment {
 	}
 	for _, r := range after.Receipts {
 		if r.Source == last.Source && r.NativeFingerprint == last.NativeFingerprint && r.NativeStart.Equal(last.NativeStart) && r.EpisodeRef == last.EpisodeRef {
+			if !guardReceiptOutcome(r, last) {
+				return result("INCONCLUSIVE", "unexpected older variant callback outcome")
+			}
 			continue
 		}
 		retained.Receipts = append(retained.Receipts, r)

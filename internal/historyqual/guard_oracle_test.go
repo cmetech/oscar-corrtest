@@ -165,7 +165,8 @@ func TestGuardCheckpointRejectsChangedResolutionCountAndSeverity(t *testing.T) {
 func TestGuardEchoRejectsSourceBeforeCheckpointAndBoundTerminal(t *testing.T) {
 	p, _ := historyqual.CompileGuards("echo_order", "lab", time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC))
 	before := guardFirstSnapshot(t, p)
-	for _, boundTerminal := range []bool{false, true} {
+	for _, mode := range []int{0, 1, 2} {
+		boundTerminal := mode > 0
 		after := before
 		after.CollectedAt = p.Start.Add(30 * time.Second)
 		after.Database.ServerTime = after.CollectedAt
@@ -181,8 +182,8 @@ func TestGuardEchoRejectsSourceBeforeCheckpointAndBoundTerminal(t *testing.T) {
 			raw.MemberSeq = 2
 			raw.HistoryID = "unrelated"
 			raw.Disposition = "resolved"
-			raw.ReceiptID += "-terminal"
-			raw.CallbackID += "-terminal"
+			raw.ReceiptID += "-bad-terminal"
+			raw.CallbackID += "-bad-terminal"
 			raw.DeliveryID = raw.ReceiptID
 			raw.CallbackSourceID = raw.DeliveryID
 			raw.BindingCallbackID = raw.CallbackID
@@ -204,6 +205,9 @@ func TestGuardEchoRejectsSourceBeforeCheckpointAndBoundTerminal(t *testing.T) {
 			}
 		}
 		after.Receipts = append(append([]historyqual.Receipt{}, before.Receipts...), f, terminal)
+		if mode == 2 {
+			after.Receipts = append(after.Receipts, guardReceipt(t, p, p.Events[1], p.Start.Add(26*time.Second), true))
+		}
 		if got := historyqual.AssessGuardCase(p, "receipt-echo", before, after); got.Verdict == "PASS" {
 			t.Error("invalid source order or bound terminal passed", boundTerminal)
 		}
