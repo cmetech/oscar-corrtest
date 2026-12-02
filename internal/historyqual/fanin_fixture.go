@@ -287,6 +287,11 @@ func decodeFixtureCompletion(raw []byte, completion *FixtureCompletion) error {
 				if !ok {
 					return fmt.Errorf("invalid fixture object key")
 				}
+				for _, char := range name {
+					if char > 127 {
+						return fmt.Errorf("fixture object keys must be ASCII")
+					}
+				}
 				name = strings.ToLower(name)
 				if seen[name] {
 					return fmt.Errorf("duplicate fixture object field")

@@ -50,7 +50,7 @@ func TestFixturePrivateFileAndExclusiveConsumption(t *testing.T) {
 }
 
 func TestFixtureCompletionRejectsDuplicateObjectFields(t *testing.T) {
-	for _, raw := range []string{`{"writersRunning":false,"writersRunning":true}`, `{"WritersRunning":false,"writersRunning":true}`, `{"rows":[{"fixtureReceipts":1,"fixtureReceipts":55000}]}`, `{"database":{"host":"foreign","host":"db"}}`} {
+	for _, raw := range []string{`{"writersRunning":false,"writersRunning":true}`, `{"WritersRunning":false,"writersRunning":true}`, `{"writerſRunning":false,"writersRunning":true}`, `{"rows":[{"fixtureReceipts":1,"fixtureReceipts":55000}]}`, `{"database":{"host":"foreign","host":"db"}}`} {
 		path := filepath.Join(t.TempDir(), "completion.json")
 		if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
 			t.Fatal(err)
