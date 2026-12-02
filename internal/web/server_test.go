@@ -26,6 +26,7 @@ import (
 	appruntime "github.com/cmetech/oscar-corrtest/internal/runtime"
 	"github.com/cmetech/oscar-corrtest/internal/scenario"
 	"github.com/cmetech/oscar-corrtest/internal/service"
+	"github.com/cmetech/oscar-corrtest/internal/snmpload"
 	"github.com/cmetech/oscar-corrtest/internal/version"
 )
 
@@ -1929,5 +1930,67 @@ func TestScenarioWorkbenchListsCampaignScenarios(t *testing.T) {
 		if !strings.Contains(body, `href="/campaigns?scenario=`+ref+`"`) {
 			t.Fatalf("status=%d: no campaign link for %s", response.Code, ref)
 		}
+	}
+}
+
+func TestSNMPLoadFormAcceptsBoundedHotRepeats(t *testing.T) {
+	data := &receiverUIData{}
+	handler := NewHandlerWithData(version.Info{}, data)
+	page := httptest.NewRecorder()
+	handler.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "http://example.com/run-test", nil))
+	token := regexp.MustCompile(`name="csrf_token" value="([^"]+)"`).FindStringSubmatch(page.Body.String())[1]
+	fields := url.Values{"csrf_token": {token}, "target_id": {"tgt_lab"}, "trap_port": {"1162"}, "profile": {"dhcp-limit"}, "workload": {"hot-repeats"}, "hot_keys": {"10"}, "rate": {"5"}, "duration": {"7200"}, "clear_delay": {"30"}, "drain_timeout": {"300"}}
+	req := httptest.NewRequest(http.MethodPost, "http://example.com/runs/trap-load", strings.NewReader(fields.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", "http://example.com")
+	req.AddCookie(page.Result().Cookies()[0])
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, req)
+	if response.Code != 303 || data.loadOptions.Workload != "hot-repeats" || data.loadOptions.HotKeys != 10 {
+		t.Fatalf("%d %+v", response.Code, data.loadOptions)
+	}
+}
+
+type fixtureResumeUI struct {
+	receiverUIData
+	resumed int
+}
+
+func (d *fixtureResumeUI) TrapLoadAwaitingFixture(string) bool { return true }
+func (d *fixtureResumeUI) ResumeTrapLoad(context.Context, string, snmpload.FixtureEvidence) error {
+	d.resumed++
+	return nil
+}
+func TestFixtureResumeRequiresCSRFOriginAndWriterConfirmation(t *testing.T) {
+	for _, tc := range []struct {
+		name, origin, token, body, resumed string
+		want                               int
+	}{
+		{"valid", "http://example.com", "valid", `{"runId":"crt_test"}`, "yes", 303},
+		{"csrf", "http://example.com", "wrong", `{}`, "yes", 403},
+		{"origin", "http://foreign.example", "valid", `{}`, "yes", 403},
+		{"json", "http://example.com", "valid", `broken`, "yes", 422},
+		{"writers", "http://example.com", "valid", `{}`, "", 422},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := &fixtureResumeUI{}
+			handler := NewHandlerWithData(version.Info{}, data)
+			page := httptest.NewRecorder()
+			handler.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "http://example.com/run-test", nil))
+			token := regexp.MustCompile(`name="csrf_token" value="([^"]+)"`).FindStringSubmatch(page.Body.String())[1]
+			if tc.token != "valid" {
+				token = tc.token
+			}
+			fields := url.Values{"csrf_token": {token}, "fixture_evidence": {tc.body}, "writers_resumed": {tc.resumed}}
+			req := httptest.NewRequest(http.MethodPost, "http://example.com/runs/crt_test/resume-fixture", strings.NewReader(fields.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.Header.Set("Origin", tc.origin)
+			req.AddCookie(page.Result().Cookies()[0])
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, req)
+			if response.Code != tc.want || (tc.want != 303 && data.resumed != 0) {
+				t.Fatalf("status=%d calls=%d", response.Code, data.resumed)
+			}
+		})
 	}
 }

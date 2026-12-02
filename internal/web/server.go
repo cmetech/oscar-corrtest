@@ -32,6 +32,7 @@ import (
 	"github.com/cmetech/oscar-corrtest/internal/operations"
 	appruntime "github.com/cmetech/oscar-corrtest/internal/runtime"
 	"github.com/cmetech/oscar-corrtest/internal/scenario"
+	"github.com/cmetech/oscar-corrtest/internal/snmpload"
 	"github.com/cmetech/oscar-corrtest/internal/version"
 )
 
@@ -82,6 +83,8 @@ type pageData struct {
 	Cleanup              string
 	Pattern              string
 	Scenarios            []scenario.Scenario
+	CanResumeFixture     bool
+	FixtureManifest      string
 	CanCancel            bool
 	CanDelete            bool
 	ImportedScenarios    []domain.ScenarioRecord
@@ -124,6 +127,10 @@ type savedRunStarter interface {
 	StartSavedScenario(context.Context, string, string, string) (domain.Run, error)
 }
 
+type trapLoadResumer interface {
+	ResumeTrapLoad(context.Context, string, snmpload.FixtureEvidence) error
+	TrapLoadAwaitingFixture(string) bool
+}
 type trapLoadStarter interface {
 	StartTrapLoad(context.Context, string, appruntime.TrapLoadOptions) (domain.Run, error)
 }
@@ -583,7 +590,15 @@ func buildHandler(info version.Info, data DataSource, tmpl *template.Template, s
 			http.Error(w, "request origin or CSRF token is invalid", http.StatusForbidden)
 			return
 		}
-		options := appruntime.TrapLoadOptions{Profile: r.FormValue("profile")}
+		options := appruntime.TrapLoadOptions{Profile: r.FormValue("profile"), Workload: r.FormValue("workload")}
+		if raw := r.FormValue("hot_keys"); raw != "" {
+			value, err := strconv.Atoi(raw)
+			if err != nil {
+				http.Error(w, "hot keys must be a whole number", 422)
+				return
+			}
+			options.HotKeys = value
+		}
 		for key, field := range map[string]*int{"trap_port": &options.Port, "rate": &options.Rate, "duration": &options.Duration, "clear_delay": &options.ClearDelay, "drain_timeout": &options.DrainTimeout} {
 			value, err := strconv.Atoi(r.FormValue(key))
 			if err != nil {
@@ -680,13 +695,75 @@ func buildHandler(info version.Info, data DataSource, tmpl *template.Template, s
 		view := pageData{Version: info, Page: "run-detail", Run: &run, Events: events, Artifacts: artifacts, Readiness: readiness(data)}
 		_, canCancel := data.(runCanceller)
 		_, canDelete := data.(runDeleter)
+		if resumer, ok := data.(trapLoadResumer); ok && resumer.TrapLoadAwaitingFixture(run.ID) {
+			view.CanResumeFixture = true
+			for _, event := range events {
+				if event.Type == "trap.fixture-ready" {
+					view.FixtureManifest = event.DetailJSON
+				}
+			}
+		}
 		view.CanCancel = canCancel && run.Status != domain.RunCompleted && run.Status != domain.RunInterrupted
 		view.CanDelete = canDelete && (run.Status == domain.RunCompleted || run.Status == domain.RunInterrupted) &&
 			(run.CleanupStatus == domain.CleanupClean || run.CleanupStatus == domain.CleanupNotRequired)
-		if (view.CanCancel || view.CanDelete) && csrfErr == nil {
+		if (view.CanCancel || view.CanDelete || view.CanResumeFixture) && csrfErr == nil {
 			view.CSRFToken = csrfToken(w, r, csrfSecret)
 		}
 		render(w, tmpl, nonce, view)
+	})
+	mux.HandleFunc("POST /runs/{id}/receipt-sample", func(w http.ResponseWriter, r *http.Request) {
+		receiver, ok := data.(interface {
+			SubmitReceiptSample(context.Context, string, snmpload.ReceiptSample) error
+		})
+		if !ok || csrfErr != nil {
+			http.Error(w, "receipt evidence unavailable", 503)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+		if r.ParseForm() != nil {
+			http.Error(w, "invalid evidence form", 400)
+			return
+		}
+		if !sameOrigin(r) || !validCSRF(r, csrfSecret) {
+			http.Error(w, "request origin or CSRF token is invalid", 403)
+			return
+		}
+		var sample snmpload.ReceiptSample
+		if json.Unmarshal([]byte(r.FormValue("receipt_sample")), &sample) != nil {
+			http.Error(w, "invalid receipt sample", 422)
+			return
+		}
+		if err := receiver.SubmitReceiptSample(r.Context(), r.PathValue("id"), sample); err != nil {
+			http.Error(w, err.Error(), 409)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("POST /runs/{id}/resume-fixture", func(w http.ResponseWriter, r *http.Request) {
+		resumer, ok := data.(trapLoadResumer)
+		if !ok || csrfErr != nil {
+			http.Error(w, "fixture resume unavailable", 503)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "invalid fixture form", 400)
+			return
+		}
+		if !sameOrigin(r) || !validCSRF(r, csrfSecret) {
+			http.Error(w, "request origin or CSRF token is invalid", 403)
+			return
+		}
+		var evidence snmpload.FixtureEvidence
+		if r.FormValue("writers_resumed") != "yes" || json.Unmarshal([]byte(r.FormValue("fixture_evidence")), &evidence) != nil {
+			http.Error(w, "valid fixture evidence and resumed writers are required", 422)
+			return
+		}
+		if err := resumer.ResumeTrapLoad(r.Context(), r.PathValue("id"), evidence); err != nil {
+			http.Error(w, err.Error(), 409)
+			return
+		}
+		http.Redirect(w, r, "/runs/"+url.PathEscape(r.PathValue("id")), http.StatusSeeOther)
 	})
 	mux.HandleFunc("POST /runs/{id}/cancel", func(w http.ResponseWriter, r *http.Request) {
 		canceller, ok := data.(runCanceller)

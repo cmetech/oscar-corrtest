@@ -81,6 +81,9 @@ type Runtime struct {
 	runWG      sync.WaitGroup
 	rootCtx    context.Context
 
+	hotFixtures  map[string]*hotFixtureWait
+	receiptFeeds map[string]*receiptFeed
+
 	campaignEngine CampaignEngine
 	worker         *worker.Manager // non-nil only in campaign worker mode
 	campaignActive atomic.Bool

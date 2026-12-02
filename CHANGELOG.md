@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Keep the repeated-alert integration test within its delayed subprocess fixture capacity while retaining the full receipt observation window and independent slow-sender rejection coverage (OSC-409).
+
+- Run repeated-alert Python fixture tests in temporary directories without writing bytecode, preserving the standalone source-input boundary check after CI tests (OSC-409).
+
+- Corrected the repeated-alert progress oracle: duplicate native episodes need not increment occurrence counts. Operator-only receipt sampling now requires fresh run-bound hot/control evidence, rejects database restarts and pre-hold increments, and leaves insufficient windows inconclusive. Added read-only sampler/submission helpers; short native repeat routing remains an explicit isolated-target setup step.
+
+- Added an operator-assisted repeated-alert SNMP workload (OSC-409): 1/10/100 fixed hot identities, ten unaged controls and holds up to six hours. The run primes exact History rows, pauses for an isolated-database receipt fixture, and accepts a single run-bound resume after writers restart. It pins the seeded History/native identities and checks completed ordinary receipt progress in fixed observation windows and reconciles final cleanup; existing mixed-lifecycle defaults are unchanged.
+- Packages `scripts/hot_receipt_fixture.py` and the [repeated-alert runbook](docs/repeated-alert-load.md). The operator-only helper creates deterministic ordinary receipts on the hot rows and synthetic older resolved predecessors, plus optional background receipts, without giving CorrTest database credentials. It requires explicit isolated-target/writer-stop attestations and an owner-only MySQL defaults file. Converted SQL literals explicitly use OSCAR’s `utf8mb4_unicode_ci` collation to support MySQL clients with a different default. No production migration or automatic deployment is involved; fixture data remains until the disposable target is reset.
+- A scenario PASS is not full delivery or capacity qualification. Exact downstream delivery-ID replay, real clear/refire races, external queue/UI/transaction metrics and the old/new multi-hour campaign remain qualification work. UDP sends are not counted as acknowledged History writes.
+
 - Add `history-qualify guard-plan` for three bounded ordinary-source guard cases (OSC-419). Dependent offers require retained History and native terminal checkpoints; offline replay rejects changed checkpoints and unexpected callback outcomes while preserving separate cleanup evidence. Existing lifecycle and fan-in formats remain unchanged. No OSCAR schema or runtime configuration change. Live qualification requires distinct native callbacks to reach History; source suppression remains INCONCLUSIVE. See `docs/history-guard-variants.md`.
 
 - Add a closed `history-qualify fanin-plan` workload for repeated writes to shared History rows (OSC-419). Four native severity variants must prove common History ownership before bounded bursts; reports separate firing writes, guarded receipts, fixed-window rates and all-variant cleanup. Existing lifecycle plans remain compatible. Operator routing and external cleanup are required; no OSCAR runtime, schema or service credential change. See `docs/qualification/history-fanin.md`.

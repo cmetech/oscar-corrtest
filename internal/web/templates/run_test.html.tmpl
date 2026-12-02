@@ -58,8 +58,10 @@
       <option value="aaa-server">Juniper authentication server disabled / enabled</option>
       <option value="address-pool">Juniper address pool high / abate threshold</option>
     </select><small>Mix percentages apply to new problem identities.</small></label>
+    <label>Workload<select name="workload"><option value="">Mixed lifecycles (existing test)</option><option value="hot-repeats">Repeated hot alerts (OSC-409; pauses for receipt setup)</option></select></label>
+    <label>Hot alerts<select name="hot_keys"><option value="0">Not used for mixed lifecycles</option><option value="1">1</option><option value="10">10</option><option value="100">100</option></select><small>Repeated workload keeps ten separate control alerts unaged. Use an isolated test target.</small></label>
     <label>Target local sends per second<input name="rate" type="number" min="1" max="25" value="5" required></label>
-    <label>Nominal offer duration (seconds)<input name="duration" type="number" min="10" max="600" value="60" required></label>
+    <label>Nominal offer duration (seconds)<input name="duration" type="number" min="10" max="21600" value="60" required></label>
     <label>Minimum time before clear (seconds)<input name="clear_delay" type="number" min="1" max="120" value="30" required></label>
     <label>History drain timeout (seconds)<input name="drain_timeout" type="number" min="10" max="1800" value="300" required></label>
     <p class="muted">Problems, repeats and clears share the local-send budget. Packet emission and arrival can vary. The sender allows scheduling lag of one second or 5% of elapsed offer time, then stops if exceeded. Preflight is separate. Remaining clears continue at the same rate after the offer window; cancellation stops new problems and attempts clears for owned problems without a prior clear attempt. Ambiguous sends are not replayed. Credentials use CORRTEST_SNMP_COMMUNITY on the OSCAR Test Console host.</p>
