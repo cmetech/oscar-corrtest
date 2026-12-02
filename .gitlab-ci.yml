@@ -22,7 +22,7 @@ cache:
 verify:
   stage: verify
   # Serial runtime gates retain their assertions; allow the complete release suite.
-  timeout: 90m
+  timeout: 120m
   script:
     - make clean release-gate
   artifacts:
