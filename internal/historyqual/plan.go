@@ -140,6 +140,9 @@ func (p Plan) Validate() error {
 	if p.Format == FanInFormat {
 		expected, err = compileFanIn(p.RunID, p.Target, p.Start, p.FanInKeys, p.Repeats, p.FixtureHoldSeconds)
 	}
+	if p.Format == GuardFormat {
+		expected, err = CompileGuards(p.RunID, p.Target, p.Start)
+	}
 	if err != nil {
 		return err
 	}
@@ -157,6 +160,13 @@ func (e Event) Request(p Plan) Request {
 	if e.Clear {
 		labels["is_resolution"] = "true"
 		labels["severity"] = "info"
+	}
+	if p.Format == GuardFormat {
+		labels["severity"] = e.Severity
+		if e.Case == "older-clear" && e.Uptime != nil {
+			labels["alert_type"] = "snmp"
+			labels["sysuptimeinstance"] = strconv.FormatInt(*e.Uptime, 10)
+		}
 	}
 	annotations := map[string]string{"summary": "CorrTest owned History lifecycle qualification"}
 	if e.Uptime != nil {

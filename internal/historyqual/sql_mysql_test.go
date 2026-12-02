@@ -146,6 +146,42 @@ func TestReceiptSQLMySQLActualProjection(t *testing.T) {
 		t.Fatal("real policy including severity accepted")
 	}
 
+	// AC-4/7: guarded variants prove the ordinary command, not managed/refire authority.
+	guard, _ := historyqual.CompileGuards("guard419", "lab", p.Start)
+	grequest := guard.Events[0].Request(guard)
+	gbatch, _ := json.Marshal(map[string]any{"alerts": []any{map[string]any{"labels": grequest.Labels, "startsAt": grequest.StartsAt, "status": "firing"}}, "oscarNativeDeliveries": []any{map[string]any{"index": 0, "delivery": delivery}}})
+	decision["used_fields"] = []string{"alertname", "correlation_key", "oscar_test_event_id", "oscar_test_harness", "oscar_test_run_id", "resolution_mode", "is_resolution"}
+	gmanifest, _ := json.Marshal(map[string]any{"source_history_command": map[string]any{"delivery_id": "source-a", "delivery_digest": digest, "history": map[string]any{"sourceDeliveryId": "callback-a", "fingerprint": "oscarfp", "fingerprint_decision": decision}}})
+	run(fmt.Sprintf("USE %s; ALTER TABLE AM_AlertHistoryWriteReceipt ADD managed_execution_id CHAR(36); UPDATE AM_NativeCallbackReceipt SET manifest=CONVERT(X'%s' USING utf8mb4); UPDATE AM_NativeCallbackBatch SET body=X'%s';", schema, hex.EncodeToString(gmanifest), hex.EncodeToString(gbatch)))
+	gquery, err := historyqual.ReceiptSQL(guard, guard.Start.Add(time.Minute), 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	facts, err = historyqual.DecodeReceipts(guard, strings.NewReader(run("USE "+schema+"; "+gquery)), guard.Start.Add(time.Minute), 100)
+	if err != nil || len(facts) != 1 || facts[0].Proof.GuardOrdinary == nil || !*facts[0].Proof.GuardOrdinary {
+		t.Fatalf("ordinary guard projection: %v %+v", err, facts)
+	}
+	run("USE " + schema + "; UPDATE AM_AlertHistoryWriteReceipt SET managed_execution_id='managed-owner';")
+	if _, err := historyqual.DecodeReceipts(guard, strings.NewReader(run("USE "+schema+"; "+gquery)), guard.Start.Add(time.Minute), 100); err == nil {
+		t.Fatal("managed receipt presented as ordinary")
+	}
+	run("USE " + schema + "; ALTER TABLE AM_AlertHistory ADD notifier_id CHAR(36); UPDATE AM_AlertHistory SET alertname='CORRTEST_HISTORY_guard419_receipt-echo'; UPDATE AM_AlertHistoryLabel SET Value='guard419' WHERE Label='oscar_test_run_id'; INSERT INTO AM_AlertHistoryLabel VALUES('h','severity','info');")
+	hquery, err := historyqual.HistorySQL(guard, true, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hlines := strings.Split(strings.TrimSpace(run("USE "+schema+"; "+hquery)), "\n")
+	var hrow struct {
+		Row map[string]any `json:"row"`
+	}
+	if err := json.Unmarshal([]byte(hlines[1]), &hrow); err != nil {
+		t.Fatal(err)
+	}
+	encoded, ok := hrow.Row["identityLabels"].(string)
+	if !ok || !strings.Contains(encoded, "severity") || !strings.Contains(encoded, "info") {
+		t.Fatalf("full persisted labels absent: %+v", hrow.Row)
+	}
+
 }
 
 // Exercise Collector's actual argument vector, including client initialization,

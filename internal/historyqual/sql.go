@@ -14,7 +14,11 @@ func ReceiptSQL(p Plan, until time.Time, limit int) (string, error) {
 	}
 	// Identity was restricted to alphanumeric/underscore/hyphen by Validate;
 	// timestamps and limits are generated here, never arbitrary SQL input.
-	window := fmt.Sprintf("SELECT id,delivery_id,request_digest,native_binding,history_id,state,disposition,created_at,admitted_at FROM AM_AlertHistoryWriteReceipt FORCE INDEX (ix_AM_AlertHistoryWriteReceipt_created_at) WHERE created_at >= '%s' AND created_at <= '%s' ORDER BY created_at,id LIMIT %d", p.Start.Add(-time.Minute).UTC().Format("2006-01-02 15:04:05.000000"), until.UTC().Format("2006-01-02 15:04:05.000000"), limit+1)
+	extraWindow := ""
+	if p.Format == GuardFormat {
+		extraWindow = ",managed_execution_id"
+	}
+	window := fmt.Sprintf("SELECT id,delivery_id,request_digest,native_binding,history_id,state,disposition,created_at,admitted_at%s FROM AM_AlertHistoryWriteReceipt FORCE INDEX (ix_AM_AlertHistoryWriteReceipt_created_at) WHERE created_at >= '%s' AND created_at <= '%s' ORDER BY created_at,id LIMIT %d", extraWindow, p.Start.Add(-time.Minute).UTC().Format("2006-01-02 15:04:05.000000"), until.UTC().Format("2006-01-02 15:04:05.000000"), limit+1)
 	fields := []string{"'receivedAt',DATE_FORMAT(c.received_at,'%Y-%m-%dT%H:%i:%s.%fZ')", "'createdAt',DATE_FORMAT(r.created_at,'%Y-%m-%dT%H:%i:%s.%fZ')", "'admittedAt',DATE_FORMAT(r.admitted_at,'%Y-%m-%dT%H:%i:%s.%fZ')", "'receiptId',CAST(r.id AS CHAR)", "'deliveryId',r.delivery_id", "'callbackId',c.delivery_id", "'callbackSourceId',c.source_delivery_id", "'index',c.member_index", "'receiptState',r.state", "'disposition',r.disposition", "'historyId',COALESCE(r.history_id,'')"}
 	binding := func(path string) string { return "JSON_EXTRACT(r.native_binding,'$." + path + "')" }
 	member := func(path string) string {
@@ -32,8 +36,17 @@ func ReceiptSQL(p Plan, until time.Time, limit int) (string, error) {
 	fields = append(fields, "'labels',"+alert("labels"), "'alertStart',"+alert("startsAt"))
 	source := func(path string) string { return "JSON_EXTRACT(c.source,'$." + path + "')" }
 	command := func(path string) string { return "JSON_EXTRACT(c.manifest,'$.source_history_command." + path + "')" }
-	if p.Format == FanInFormat {
+	if p.Format == FanInFormat || p.Format == GuardFormat {
 		fields = append(fields, "'fanIn',JSON_OBJECT('commandDeliveryId',"+command("delivery_id")+",'commandCallbackId',"+command("history.sourceDeliveryId")+",'receiptDigest',r.request_digest,'commandDigest',"+command("delivery_digest")+",'commandFingerprint',"+command("history.fingerprint")+",'decision',"+command("history.fingerprint_decision")+")")
+	}
+	if p.Format == GuardFormat {
+		absent := func(expr string) string { return "(" + expr + " IS NULL OR JSON_TYPE(" + expr + ")='NULL')" }
+		ordinary := "JSON_TYPE(JSON_EXTRACT(c.manifest,'$.source_history_command'))='OBJECT' AND r.managed_execution_id IS NULL"
+		for _, path := range []string{"managed", "managed_resolution", "intent"} {
+			ordinary += " AND " + absent(command(path))
+		}
+		ordinary += " AND " + absent(member("delivery.operation_id"))
+		fields = append(fields, "'guardOrdinary',IF("+ordinary+",CAST('true' AS JSON),CAST('false' AS JSON))")
 	}
 	dropFields := []string{"'callbackState',c.state", "'receiptDigest',r.request_digest", "'sourceHistoryNull',IF(JSON_TYPE(" + source("history_id") + ")='NULL',CAST('true' AS JSON),CAST('false' AS JSON))"}
 	for _, f := range []struct{ name, path string }{{"sourceType", "type"}, {"sourceDeliveryId", "delivery_id"}, {"sourceCallbackId", "native_delivery_id"}, {"sourceDigest", "request_digest"}} {
@@ -80,8 +93,12 @@ func HistorySQL(p Plan, clearSchema bool, limit int) (string, error) {
 		count = "h.clear_distinct_count"
 		evidenceClock = stamp("h.clear_evidence_created_at")
 	}
+	identityFields := ""
+	if p.Format == GuardFormat {
+		identityFields = ",'notifierId',COALESCE(h.notifier_id,''),'identityLabels',CAST((SELECT IF(COUNT(*)>128,NULL,JSON_ARRAYAGG(JSON_ARRAY(all_labels.Label,all_labels.Value))) FROM AM_AlertHistoryLabel all_labels WHERE all_labels.AlertHistoryID=h.ID) AS CHAR)"
+	}
 	return "SET SESSION time_zone='+00:00';\nSTART TRANSACTION READ ONLY;\n" +
 		"SELECT /*+ MAX_EXECUTION_TIME(5000) */ JSON_OBJECT('kind','historyWindow','rows',COUNT(*)) FROM (" + owned + ") ids;\n" +
-		"SELECT /*+ MAX_EXECUTION_TIME(5000) */ JSON_OBJECT('kind','history','row',JSON_OBJECT('id',h.ID,'source'," + label("oscar_test_event_id") + ",'fingerprint',h.fingerprint,'status',h.status,'resolutionSource',COALESCE(h.resolution_source,''),'clear',IF(h.resolution_source='self_clear',CAST('true' AS JSON),CAST('false' AS JSON)),'clearEvidenceCreatedAt'," + evidenceClock + ",'distinctCount'," + count + ",'first'," + stamp("h.first_occurrence") + ",'last'," + stamp("COALESCE(h.last_received_occurrence,h.last_occurrence)") + ",'uptime',COALESCE(" + label("sysuptimeinstance") + ",''))) FROM (" + owned + ") ids JOIN AM_AlertHistory h ON h.ID=ids.ID ORDER BY h.ID;\n" +
+		"SELECT /*+ MAX_EXECUTION_TIME(5000) */ JSON_OBJECT('kind','history','row',JSON_OBJECT('id',h.ID,'source'," + label("oscar_test_event_id") + ",'fingerprint',h.fingerprint,'status',h.status,'resolutionSource',COALESCE(h.resolution_source,''),'clear',IF(h.resolution_source='self_clear',CAST('true' AS JSON),CAST('false' AS JSON)),'clearEvidenceCreatedAt'," + evidenceClock + ",'distinctCount'," + count + ",'first'," + stamp("h.first_occurrence") + ",'last'," + stamp("COALESCE(h.last_received_occurrence,h.last_occurrence)") + ",'uptime',COALESCE(" + label("sysuptimeinstance") + ",'')" + identityFields + ")) FROM (" + owned + ") ids JOIN AM_AlertHistory h ON h.ID=ids.ID ORDER BY h.ID;\n" +
 		"SELECT /*+ MAX_EXECUTION_TIME(5000) */ JSON_OBJECT('kind','pair','row',JSON_OBJECT('historyId',d.AlertHistoryID,'fingerprint',d.am_fingerprint,'start'," + stamp("d.starts_at") + ")) FROM (" + owned + ") ids JOIN AM_AlertHistoryDelivery d ON d.AlertHistoryID=ids.ID ORDER BY d.AlertHistoryID,d.am_fingerprint,d.starts_at LIMIT 50001;\nROLLBACK;\n", nil
 }

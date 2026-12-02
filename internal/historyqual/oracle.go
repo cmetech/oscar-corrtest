@@ -18,6 +18,8 @@ type Snapshot struct {
 	Pairs               []Pair       `json:"pairs"`
 }
 type History struct {
+	IdentityLabels         string    `json:"identityLabels,omitempty"`
+	NotifierID             string    `json:"notifierId,omitempty"`
 	ClearEvidenceCreatedAt time.Time `json:"clearEvidenceCreatedAt"`
 	ResolutionSource       string    `json:"resolutionSource"`
 	ID                     string    `json:"id"`
