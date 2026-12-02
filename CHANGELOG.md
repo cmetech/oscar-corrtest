@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Count collection time within fan-in observation polling intervals while preserving serial queries, fixed offers and strict predecessor-proof deadlines (OSC-419).
+
 - Keep the repeated-alert integration test within its delayed subprocess fixture capacity while retaining the full receipt observation window and independent slow-sender rejection coverage (OSC-409).
 
 - Run repeated-alert Python fixture tests in temporary directories without writing bytecode, preserving the standalone source-input boundary check after CI tests (OSC-409).
