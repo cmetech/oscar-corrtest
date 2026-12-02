@@ -44,6 +44,7 @@ func testTrapLoad(t *testing.T, mode string) {
 	script = strings.ReplaceAll(script, `\n`, "\n") + `import sys,os,json,time
 p=os.environ['TRAP_LOAD_STATE'];a=sys.argv;oid=a[7];v=a[10::3]
 if os.environ.get('TRAP_LOAD_MODE')=='slow-sender':time.sleep(1.2)
+if os.environ.get('TRAP_LOAD_MODE')=='hot-complete':time.sleep(0.3)
 if os.environ.get('TRAP_LOAD_MODE')=='cancel-clear' and oid.endswith('.0.3') and '-pre-' not in v[0] and not os.path.exists(p+'.clear-started'):
  open(p+'.clear-started','w').write(v[0]); time.sleep(5)
 assert 'load-private' not in a
@@ -127,7 +128,8 @@ os.replace(p+'.tmp',p)
 	if strings.HasPrefix(mode, "hot-") {
 		options.Workload = "hot-repeats"
 		options.HotKeys = 1
-		options.Rate = 5
+		// Leave headroom for the delayed subprocess fixture; pacing rejection has its own test.
+		options.Rate = 1
 		options.Duration = 150
 	}
 	run, err := r.StartTrapLoad(context.Background(), target.ID, options)
