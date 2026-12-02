@@ -26,14 +26,18 @@ func validateGuardSource(p Plan, r ReceiptRow) error {
 	if json.Unmarshal(proof.Decision, &policy) != nil || policy.Fingerprint == "" || policy.Fingerprint != proof.CommandFingerprint || policy.Publication == "" || policy.Generation < 0 || policy.Serving != "compatibility" || policy.Mode != "excluded" {
 		return bad
 	}
+	start, state := r.NativeStart, r.NativeState
+	if r.DroppedSource != nil {
+		start, state = r.MemberStart, r.MemberState
+	}
 	for _, e := range p.Events {
 		req := e.Request(p)
-		if !req.StartsAt.Equal(r.NativeStart) {
+		if !req.StartsAt.Equal(start) {
 			continue
 		}
 		match := true
 		for key, value := range req.Labels {
-			if key == "severity" && r.NativeState == "resolved" {
+			if key == "severity" && state == "resolved" {
 				continue
 			}
 			if r.Labels[key] != value {
