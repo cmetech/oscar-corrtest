@@ -19,6 +19,7 @@ import (
 
 // Entry is the secret-free append-only operator evidence record.
 type Entry struct {
+	GuardOffer                  *GuardOffer        `json:"guardOffer,omitempty"`
 	FixtureManifest             *FixtureManifest   `json:"fixtureManifest,omitempty"`
 	FixtureCompletion           *FixtureCompletion `json:"fixtureCompletion,omitempty"`
 	FixtureCompletionDocument   string             `json:"fixtureCompletionDocument,omitempty"`

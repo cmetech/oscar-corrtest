@@ -48,6 +48,9 @@ func ExportQualification(ctx context.Context, directory, destination, version st
 		updated = entries[len(entries)-1].At
 	}
 	scenarioID := "history-lifecycle"
+	if p.Format == GuardFormat {
+		scenarioID = "history-guard-variants"
+	}
 	if p.Format == FanInFormat {
 		scenarioID = "history-fanin"
 	}

@@ -8,6 +8,9 @@ import (
 	"time"
 )
 
+type GuardInput interface {
+	SendGuard(context.Context, Plan, Event, GuardOffer, Recorder) error
+}
 type Input interface {
 	Send(context.Context, Plan, Event, Recorder) error
 }
@@ -43,6 +46,14 @@ func RunQualification(ctx context.Context, options RunOptions) (runErr error) {
 		return runFanIn(ctx, options)
 	}
 	p := options.Plan
+	var guardInput GuardInput
+	if p.Format == GuardFormat {
+		var ok bool
+		guardInput, ok = options.Input.(GuardInput)
+		if !ok {
+			return fmt.Errorf("guard plan requires phase-aware ordinary transport")
+		}
+	}
 	if options.FixtureCompletionPath != "" {
 		return fmt.Errorf("fixture completion requires aged fan-in plan")
 	}
@@ -147,6 +158,53 @@ func RunQualification(ctx context.Context, options RunOptions) (runErr error) {
 		deadline := p.Start.Add(time.Duration(event.Send) * time.Second)
 		if err := waitUntil(deadline); err != nil {
 			return err
+		}
+
+		if p.Format == GuardFormat {
+			for {
+				if err := observe(true); err != nil {
+					return err
+				}
+				if AssessGuardCheckpoint(p, event.ID, latest).Verdict == "PASS" {
+					break
+				}
+				if !now().Before(deadline.Add(138 * time.Second)) {
+					return fmt.Errorf("guard prerequisite deadline exceeded")
+				}
+				if err := wait(ctx, 2*time.Second); err != nil {
+					return err
+				}
+			}
+			phase, err := PrepareGuardOffer(p, event, latest.CollectedAt)
+			if err != nil {
+				return err
+			}
+			if err := ledger.Append(Entry{Kind: "guard-ready", EventID: event.ID, GuardOffer: &phase}); err != nil {
+				return err
+			}
+			if err := waitUntil(phase.OfferAt); err != nil {
+				return err
+			}
+			if err := observe(true); err != nil {
+				return err
+			}
+			if AssessGuardCheckpoint(p, event.ID, latest).Verdict != "PASS" {
+				return fmt.Errorf("guard prerequisite changed before offer")
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if now().After(phase.OfferAt.Add(2*time.Second)) || !now().Before(phase.ExpiresAt) {
+				return fmt.Errorf("guard final observation missed source pacing")
+			}
+			if err := guardInput.SendGuard(ctx, p, event, phase, ledger.Append); err != nil {
+				return err
+			}
+			sent++
+			if err := observe(true); err != nil {
+				return err
+			}
+			continue
 		}
 		if now().After(deadline.Add(2 * time.Second)) {
 			return fmt.Errorf("observation could not maintain planned source pacing")
