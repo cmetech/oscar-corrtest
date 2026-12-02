@@ -227,7 +227,7 @@ func TestGuardLedgerRejectsCheckpointMutationBeforeOfferEvenIfReverted(t *testin
 	for i := range entries {
 		entries[i].Sequence = i + 1
 	}
-	if report := historyqual.EvaluateLedger(p, entries, nil); report.EvidenceValid && report.Cases[0].Verdict == "PASS" {
-		t.Fatal("intermediate checkpoint mutation hidden by final reversion")
+	if report := historyqual.EvaluateLedger(p, entries, nil); !report.EvidenceValid || report.Cases[0].Verdict != "INCONCLUSIVE" || report.Cleanup.Status != "CLEAN" {
+		t.Fatal("intermediate mutation must preserve cleanup and invalidate case proof", report)
 	}
 }
