@@ -104,6 +104,8 @@ func RunQualification(ctx context.Context, options RunOptions) (runErr error) {
 	if err := ledger.Append(Entry{Kind: "database-preflight", Database: &baseline}); err != nil {
 		return err
 	}
+	var guardPending *Event
+	var guardCheckpoint Snapshot
 	var latest Snapshot
 	var lastHash [32]byte
 	haveSnapshot := false
@@ -134,6 +136,9 @@ func RunQualification(ctx context.Context, options RunOptions) (runErr error) {
 			}
 			lastHash = digest
 			haveSnapshot = true
+		}
+		if guardPending != nil && (!guardCheckpointUnchanged(p, *guardPending, guardCheckpoint, snapshot) || AssessGuardCheckpoint(p, guardPending.ID, snapshot).Verdict != "PASS") {
+			return fmt.Errorf("guard checkpoint changed before source offer")
 		}
 		return nil
 	}
@@ -179,6 +184,8 @@ func RunQualification(ctx context.Context, options RunOptions) (runErr error) {
 			if err != nil {
 				return err
 			}
+			guardPending = &event
+			guardCheckpoint = latest
 			if err := ledger.Append(Entry{Kind: "guard-ready", EventID: event.ID, GuardOffer: &phase}); err != nil {
 				return err
 			}
@@ -200,6 +207,7 @@ func RunQualification(ctx context.Context, options RunOptions) (runErr error) {
 			if err := guardInput.SendGuard(ctx, p, event, phase, ledger.Append); err != nil {
 				return err
 			}
+			guardPending = nil
 			sent++
 			if err := observe(true); err != nil {
 				return err

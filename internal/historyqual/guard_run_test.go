@@ -96,3 +96,48 @@ func TestGuardRunnerCancellationKeepsAcceptedResponsibility(t *testing.T) {
 		t.Fatal("cancellation evidence absent")
 	}
 }
+
+type guardMutatingObserver struct {
+	absentObserver
+	t *testing.T
+}
+
+func (o guardMutatingObserver) Collect(ctx context.Context, p historyqual.Plan) (historyqual.Snapshot, error) {
+	if o.now.Before(p.Start.Add(14 * time.Second)) {
+		return o.absentObserver.Collect(ctx, p)
+	}
+	s := guardFirstSnapshot(o.t, p)
+	s.CollectedAt = *o.now
+	s.Database.ServerTime = *o.now
+	s.Database.Uptime = 100 + uint64(o.now.Sub(o.origin)/time.Second)
+	s.Database.Host = "lab-db"
+	s.Receipts = []historyqual.Receipt{guardReceipt(o.t, p, p.Events[0], p.Start.Add(3*time.Second), false), guardReceipt(o.t, p, p.Events[0], p.Start.Add(13*time.Second), true)}
+	if !o.now.Before(p.Start.Add(16 * time.Second)) {
+		s.Histories[0].GuardState.OccurrenceCount++
+	}
+	return s, nil
+}
+func TestGuardRunnerStopsOnChangedRetainedCheckpoint(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	origin := now
+	p, _ := historyqual.CompileGuards("guard_changed", "lab", now.Add(time.Second))
+	input := &guardRecordingInput{}
+	dir := filepath.Join(t.TempDir(), "run")
+	err := historyqual.RunQualification(context.Background(), historyqual.RunOptions{Plan: p, Directory: dir, ConfirmTarget: "lab", ExternalCleanup: true, Input: input, Observer: guardMutatingObserver{absentObserver{p: p, now: &now, origin: origin}, t}, Now: func() time.Time { return now }, Wait: func(ctx context.Context, d time.Duration) error { now = now.Add(d); return nil }})
+	if err == nil || len(input.sent) != 1 {
+		t.Fatal("changed prerequisite emitted dependent source", err, input.sent)
+	}
+	_, entries, readErr := historyqual.ReadLedger(dir)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	found := false
+	for _, e := range entries {
+		if e.Snapshot != nil && len(e.Snapshot.Histories) > 0 && e.Snapshot.Histories[0].GuardState.OccurrenceCount == 2 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("changed checkpoint lost from evidence")
+	}
+}

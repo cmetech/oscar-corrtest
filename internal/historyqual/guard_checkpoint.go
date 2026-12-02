@@ -181,3 +181,32 @@ func AssessGuardCheckpoint(p Plan, id string, s Snapshot) Assessment {
 	}
 	return result("PASS", "committed source checkpoints and terminal predecessors verified")
 }
+
+// guardCheckpointUnchanged compares all projected case rows across the retained
+// readiness observation and every subsequent pre-offer observation.
+func guardCheckpointUnchanged(p Plan, e Event, before, after Snapshot) bool {
+	sources := map[string]bool{}
+	for _, event := range p.Events {
+		if event.Case == e.Case {
+			sources[event.Request(p).Labels["oscar_test_event_id"]] = true
+		}
+	}
+	old := map[string]History{}
+	for _, h := range before.Histories {
+		if sources[h.Source] {
+			old[h.ID] = h
+		}
+	}
+	seen := 0
+	for _, h := range after.Histories {
+		if !sources[h.Source] {
+			continue
+		}
+		seen++
+		prior, ok := old[h.ID]
+		if !ok || !guardSameHistory(prior, h) {
+			return false
+		}
+	}
+	return seen == len(old)
+}

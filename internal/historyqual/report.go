@@ -87,6 +87,7 @@ func EvaluateLedger(p Plan, entries []Entry, readErr error) Report {
 	if p.Format == GuardFormat {
 		report.Format = GuardFormat
 	}
+	guardChanged := map[string]bool{}
 	guardPhases := map[string]GuardOffer{}
 	guardBefore := map[string]Snapshot{}
 	names := []string{}
@@ -173,7 +174,7 @@ func EvaluateLedger(p Plan, entries []Entry, readErr error) Report {
 					return invalid("guard request invalid")
 				}
 				if len(snapshots) == 0 || AssessGuardCheckpoint(p, event.ID, snapshots[len(snapshots)-1]).Verdict != "PASS" {
-					return invalid("guard prerequisite changed before offer")
+					guardChanged[event.Case] = true
 				}
 			}
 			if !ok || baseline == nil || !cleanupAccepted || finished || awaiting != "" || entry.Request == nil || !reflect.DeepEqual(*entry.Request, request) {
@@ -224,6 +225,18 @@ func EvaluateLedger(p Plan, entries []Entry, readErr error) Report {
 			}
 			if baseline == nil || !SameDatabaseBoot(*baseline, snapshot.Database) {
 				return invalid("database boot provenance changed")
+			}
+
+			if p.Format == GuardFormat && !finished {
+				for id := range guardPhases {
+					if _, sent := offers[id]; sent {
+						continue
+					}
+					event := expected[id]
+					if !guardCheckpointUnchanged(p, event, guardBefore[event.Case], snapshot) || AssessGuardCheckpoint(p, event.ID, snapshot).Verdict != "PASS" {
+						guardChanged[event.Case] = true
+					}
+				}
 			}
 			snapshots = append(snapshots, snapshot)
 			if !finished {
@@ -302,7 +315,7 @@ func EvaluateLedger(p Plan, entries []Entry, readErr error) Report {
 	allPass := true
 	anyFail := false
 	for i, name := range names {
-		complete := true
+		complete := !guardChanged[name]
 		for _, e := range p.Events {
 			if e.Case == name {
 				r, ok := results[e.ID]

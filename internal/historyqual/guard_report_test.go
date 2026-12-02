@@ -203,3 +203,31 @@ func TestGuardAllCasesReplayCompleteClosedPlan(t *testing.T) {
 		t.Fatal(report)
 	}
 }
+
+func TestGuardLedgerRejectsCheckpointMutationBeforeOfferEvenIfReverted(t *testing.T) {
+	p, entries := guardEchoLedger(t)
+	for i, e := range entries {
+		if e.Kind == "guard-ready" && e.EventID == p.Events[1].ID {
+			prior := *entries[i-1].Snapshot
+			prior.Histories = append([]historyqual.History{}, prior.Histories...)
+			state := *prior.Histories[0].GuardState
+			state.OccurrenceCount++
+			prior.Histories[0].GuardState = &state
+			prior.CollectedAt = e.At.Add(time.Second)
+			prior.Database.ServerTime = prior.CollectedAt
+			prior.Database.Uptime++
+			modified := make([]historyqual.Entry, 0, len(entries)+1)
+			modified = append(modified, entries[:i+1]...)
+			modified = append(modified, historyqual.Entry{Kind: "observation", Snapshot: &prior, At: prior.CollectedAt})
+			modified = append(modified, entries[i+1:]...)
+			entries = modified
+			break
+		}
+	}
+	for i := range entries {
+		entries[i].Sequence = i + 1
+	}
+	if report := historyqual.EvaluateLedger(p, entries, nil); report.EvidenceValid && report.Cases[0].Verdict == "PASS" {
+		t.Fatal("intermediate checkpoint mutation hidden by final reversion")
+	}
+}
