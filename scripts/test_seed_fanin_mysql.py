@@ -1,5 +1,6 @@
 """Opt-in actual MySQL operator seam; owns only one generated disposable schema."""
 from datetime import datetime, timedelta, timezone
+import copy
 import hashlib
 import json
 import os
@@ -9,7 +10,7 @@ import sys
 import tempfile
 import time
 import unittest
-from test_seed_fanin_receipts import SCRIPT, fixture_inputs, call_baseline, stamp
+from test_seed_fanin_receipts import SCRIPT, fixture_inputs, call_baseline, stamp, rehash_publication
 
 
 @unittest.skipUnless(os.environ.get('HISTORYQUAL_TEST_MYSQL_CONTAINER'), 'opt-in disposable MySQL required')
@@ -82,6 +83,12 @@ class ActualSeedTests(unittest.TestCase):
                     self.assertEqual(proof['rows'][0]['fixtureReceipts'],55000)
                 resume=stamp(datetime.now(timezone.utc))
                 e['capturedAt']=stamp(datetime.now(timezone.utc))
+                for report in e['bootstrap']['service_reports']:
+                    if report['service']!='taskmanager':
+                        report['observation_envelope'].update(nonce='1'*64,mac='2'*64)
+                publication=e['bootstrap']['publication']
+                publication['compatibility']['service_reports']=copy.deepcopy(e['bootstrap']['service_reports'])
+                rehash_publication(publication)
                 (folder/'environment.json').write_text(json.dumps(e))
                 complete=[x for x in argv if x!='--writers-stopped']
                 complete[2]='complete'

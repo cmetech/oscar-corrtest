@@ -1,5 +1,7 @@
 """Operator CLI contract tests; no service or production database access."""
+import copy
 import hashlib
+import importlib.util
 from datetime import datetime, timedelta, timezone
 import json
 import os
@@ -14,6 +16,19 @@ SCRIPT = Path(__file__).with_name('seed_fanin_receipts.py')
 
 def stamp(value):
     return value.isoformat().replace('+00:00', 'Z')
+
+
+def rehash_publication(publication):
+    publication['digest'] = hashlib.sha256(json.dumps(
+        {k:v for k,v in publication.items() if k!='digest'},
+        sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
+
+
+def helper_module():
+    spec=importlib.util.spec_from_file_location('seed_fanin_receipts', SCRIPT)
+    module=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def fixture_inputs(folder, age_seconds=35):
@@ -56,6 +71,10 @@ def fixture_inputs(folder, age_seconds=35):
         if report['service']!='taskmanager':
             report['observation_envelope']=dict(version=1,purpose='oscar-fingerprint-effective-baseline-v1',
                 service=report['service'],nonce='d'*64,mac='e'*64,report={k:v for k,v in report.items() if k!='observation_envelope'})
+    bootstrap['publication'].update(schema_version=1, compiler_version='fingerprint-policy-v1',
+        globals=[], policies=[], compatibility=dict(baseline_origin='service-reported-bootstrap',
+        service_reports=copy.deepcopy(bootstrap['service_reports'])))
+    rehash_publication(bootstrap['publication'])
     environment = dict(target='lab', capturedAt=stamp(now), bootstrap=bootstrap, runtimes=[dict(
         service=service, imageId='sha256:'+'b'*64, configDigest='c'*64,
         policyMode='not-applicable' if service=='native-alertmanager' else 'compatibility')
@@ -85,6 +104,78 @@ class BaselineTests(unittest.TestCase):
             self.assertEqual(proof['manifestDigest'],hashlib.sha256((folder/'manifest.json').read_bytes()).hexdigest())
             self.assertEqual((folder/'baseline.json').stat().st_mode & 0o777,0o600)
             self.assertNotEqual(call_baseline(folder).returncode,0)
+
+
+class RestartEnvironmentTests(unittest.TestCase):
+    def test_ac_restart_attestation_changes_preserve_full_semantic_environment(self):
+        with tempfile.TemporaryDirectory() as d:
+            _,manifest,before=fixture_inputs(Path(d))
+            after=copy.deepcopy(before)
+            after['capturedAt']=stamp(datetime.now(timezone.utc))
+            for report in after['bootstrap']['service_reports']:
+                if report['service']!='taskmanager':
+                    report['observation_envelope'].update(nonce='1'*64,mac='2'*64)
+            publication=after['bootstrap']['publication']
+            publication['compatibility']['service_reports']=copy.deepcopy(after['bootstrap']['service_reports'])
+            rehash_publication(publication)
+            saved=copy.deepcopy((before,after))
+            helper=helper_module();now=datetime.now(timezone.utc)
+            self.assertEqual(helper.environment_value(before,manifest,now),helper.environment_value(after,manifest,now))
+            self.assertEqual((before,after),saved)
+
+
+    def test_ac_semantic_publication_drift_is_never_normalized(self):
+        mutations=[lambda p:p.update(schema_version=2),lambda p:p.update(compiler_version='changed'),
+            lambda p:p.update(globals=[dict(name='changed')]),lambda p:p.update(policies=[dict(mode='changed')]),
+            lambda p:p['compatibility'].update(requires_acknowledged_preview=False),
+            lambda p:p.update(unknown_semantic=dict(nonce='changed',mac='changed'))]
+        for mutate in mutations:
+            with self.subTest(mutate=mutate),tempfile.TemporaryDirectory() as d:
+                _,manifest,before=fixture_inputs(Path(d));after=copy.deepcopy(before)
+                mutate(after['bootstrap']['publication']);rehash_publication(after['bootstrap']['publication'])
+                helper=helper_module();now=datetime.now(timezone.utc)
+                self.assertNotEqual(helper.environment_value(before,manifest,now),helper.environment_value(after,manifest,now))
+
+    def test_ac_full_report_semantics_and_runtime_drift_remain_bound(self):
+        for field in ('comparisons','build_provenance','effective_entries','unknown_semantic'):
+            with self.subTest(field=field),tempfile.TemporaryDirectory() as d:
+                _,manifest,before=fixture_inputs(Path(d));after=copy.deepcopy(before)
+                report=after['bootstrap']['service_reports'][0];report[field]={'nonce':'semantic','mac':'semantic'}
+                report['observation_envelope']['report'][field]=copy.deepcopy(report[field])
+                publication=after['bootstrap']['publication']
+                publication['compatibility']['service_reports']=copy.deepcopy(after['bootstrap']['service_reports'])
+                rehash_publication(publication)
+                helper=helper_module();now=datetime.now(timezone.utc)
+                self.assertNotEqual(helper.environment_value(before,manifest,now),helper.environment_value(after,manifest,now))
+        for field,value in [('imageId','sha256:'+'f'*64),('configDigest','f'*64)]:
+            with self.subTest(field=field),tempfile.TemporaryDirectory() as d:
+                _,manifest,before=fixture_inputs(Path(d));after=copy.deepcopy(before)
+                after['runtimes'][0][field]=value
+                helper=helper_module();now=datetime.now(timezone.utc)
+                self.assertNotEqual(helper.environment_value(before,manifest,now),helper.environment_value(after,manifest,now))
+
+    def test_ac_invalid_attestation_bindings_fail_closed(self):
+        def mutate(capture,case):
+            bootstrap=capture['bootstrap'];publication=bootstrap['publication'];report=bootstrap['service_reports'][0]
+            if case=='digest': publication['digest']='0'*64;return
+            if case=='duplicate': publication['compatibility']['service_reports'][0]['build_id']='different'
+            elif case=='signed-extra': report['observation_envelope']['report']['unknown_semantic']=True
+            elif case=='outer-extra': report['unknown_semantic']=True
+            elif case=='missing-envelope': report.pop('observation_envelope')
+            elif case=='nonce': report['observation_envelope']['nonce']='bad'
+            elif case=='mac': report['observation_envelope']['mac']='bad'
+            elif case=='purpose': report['observation_envelope']['purpose']='wrong'
+            elif case=='service': report['observation_envelope']['service']='wrong'
+            elif case=='publication-id': publication['publication_id']='other'
+            elif case=='generation': publication['generation']=1
+            elif case=='duplicate-report': bootstrap['service_reports'][1]=copy.deepcopy(report)
+            if case!='duplicate': publication['compatibility']['service_reports']=copy.deepcopy(bootstrap['service_reports'])
+            rehash_publication(publication)
+        for case in ('digest','duplicate','signed-extra','outer-extra','missing-envelope','nonce','mac','purpose','service','publication-id','generation','duplicate-report'):
+            with self.subTest(case=case),tempfile.TemporaryDirectory() as d:
+                _,manifest,capture=fixture_inputs(Path(d));mutate(capture,case)
+                with self.assertRaises((ValueError,KeyError)):
+                    helper_module().environment_value(capture,manifest,datetime.now(timezone.utc))
 
 
 class AdversarialBaselineTests(unittest.TestCase):
