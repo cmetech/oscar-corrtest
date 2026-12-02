@@ -23,6 +23,9 @@ verify:
   stage: verify
   # Serial runtime gates retain their assertions; allow the complete release suite.
   timeout: 120m
+  variables:
+    # Only the paced fake happy-path database; persistence tests remain on disk.
+    CORRTEST_PACED_TEST_TMPDIR: /dev/shm
   script:
     - make clean release-gate
   artifacts:

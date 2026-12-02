@@ -114,7 +114,21 @@ os.replace(p+'.tmp',p)
 		json.NewEncoder(w).Encode(map[string]any{"total_records": len(records), "total_pages": 1, "per_page": 100, "records": records})
 	}))
 	defer server.Close()
-	r, err := Open(context.Background(), config.Settings{DataDir: t.TempDir(), ListenAddress: "127.0.0.1:8787"}, version.Info{Version: "test"})
+	dataDir := t.TempDir()
+	if base := os.Getenv("CORRTEST_PACED_TEST_TMPDIR"); mode == "hot-complete" && base != "" {
+		// Isolate this timed happy path from CI disk latency. Other fixtures and
+		// persistence tests retain their normal storage and durability checks.
+		dataDir, err = os.MkdirTemp(base, "corrtest-hot-load-")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := os.RemoveAll(dataDir); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	r, err := Open(context.Background(), config.Settings{DataDir: dataDir, ListenAddress: "127.0.0.1:8787"}, version.Info{Version: "test"})
 	if err != nil {
 		t.Fatal(err)
 	}
