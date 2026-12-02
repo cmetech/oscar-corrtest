@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -82,6 +83,11 @@ func writePEM(t *testing.T, dir, name string, s *httptest.Server) string {
 // setup returns a client for a real handler + manager + sqlite, with a fake OSCAR ingest endpoint.
 func setup(t *testing.T) (*workerclient.Client, string, string, string) {
 	t.Helper()
+	return setupWithClock(t, worker.RealClock{})
+}
+
+func setupWithClock(t *testing.T, clock lane.Clock) (*workerclient.Client, string, string, string) {
+	t.Helper()
 	dir := t.TempDir()
 	oscar := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) }))
 	t.Cleanup(oscar.Close)
@@ -91,7 +97,7 @@ func setup(t *testing.T) (*workerclient.Client, string, string, string) {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	target := domain.Target{BaseURL: oscar.URL, TLS: domain.TLSPolicy{CAPath: writePEM(t, dir, "oscar.pem", oscar)}}
-	m := worker.NewManager(store{Ledger: storage.NewLaneLedger(db), db: db}, target, worker.RealClock{}, time.Minute)
+	m := worker.NewManager(store{Ledger: storage.NewLaneLedger(db), db: db}, target, clock, time.Minute)
 	t.Cleanup(m.Shutdown)
 	h, err := web.NewHandlerWithCampaign(version.Info{}, data{m: m}, web.Security{Mode: web.SecurityBearer, BearerToken: []byte(token), SecureCookies: true}, true)
 	if err != nil {
@@ -110,11 +116,86 @@ func setup(t *testing.T) (*workerclient.Client, string, string, string) {
 	return c, oscar.URL, dir, srv.URL
 }
 
+// roundTripClock lets the protocol fixture send three events, then keeps the
+// lane running until Stop cancels it. Disk/TLS latency is not a pacing assertion
+// in this test; the lane tests separately enforce lateness and no-catch-up rules.
+type roundTripClock struct {
+	mu        sync.Mutex
+	now       time.Time
+	remaining int
+}
+
+func (c *roundTripClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *roundTripClock) SleepUntil(ctx context.Context, due time.Time) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	c.mu.Lock()
+	if c.remaining > 0 {
+		c.remaining--
+		if due.After(c.now) {
+			c.now = due
+		}
+		c.mu.Unlock()
+		return true
+	}
+	c.mu.Unlock()
+	<-ctx.Done()
+	return false
+}
+
+func TestRoundTripClockBoundsProgressAndCancels(t *testing.T) {
+	start := time.Now()
+	c := &roundTripClock{now: start, remaining: 3}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	for _, due := range []time.Time{start, start.Add(time.Second), start} {
+		if !c.SleepUntil(ctx, due) {
+			t.Fatal("clock rejected an admitted event")
+		}
+	}
+	want := start.Add(time.Second)
+	if got := c.Now(); !got.Equal(want) {
+		t.Fatalf("clock moved backwards: %v", got)
+	}
+	done := make(chan bool, 1)
+	go func() { done <- c.SleepUntil(ctx, start.Add(time.Hour)) }()
+	select {
+	case <-done:
+		t.Fatal("fourth event must wait for cancellation")
+	case <-time.After(10 * time.Millisecond):
+	}
+	// Now must remain available while SleepUntil blocks, and wallclock delay
+	// must not advance logical time into the fixture's remaining events.
+	if got := c.Now(); !got.Equal(want) {
+		t.Fatalf("blocked clock advanced: %v", got)
+	}
+	cancel()
+	select {
+	case admitted := <-done:
+		if admitted {
+			t.Fatal("cancellation admitted another event")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("cancellation did not release the clock")
+	}
+	fresh := &roundTripClock{now: start, remaining: 3}
+	if fresh.SleepUntil(ctx, want) || fresh.remaining != 3 || !fresh.Now().Equal(start) {
+		t.Fatal("canceled context consumed an event or advanced time")
+	}
+}
+
 func TestClientRoundTrip(t *testing.T) {
-	c, oscarURL, _, _ := setup(t)
+	clock := &roundTripClock{now: time.Now().Truncate(time.Millisecond), remaining: 3}
+	c, oscarURL, _, _ := setupWithClock(t, clock)
 	ctx := context.Background()
 	info, err := c.Info(ctx)
-	if err != nil || info.Now.IsZero() || time.Since(info.Now) > time.Minute {
+	if err != nil || info.Now.IsZero() || !info.Now.Equal(clock.Now()) {
 		t.Fatalf("info %+v err %v", info, err)
 	}
 	params, _ := json.Marshal(workerapi.BaselineParams{TargetURL: oscarURL, Seed: 1, Duration: time.Second,
@@ -137,25 +218,26 @@ func TestClientRoundTrip(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	if err != nil || st.Sent < 3 {
+	if err != nil || st.Sent != 3 || st.Missed != 0 {
 		t.Fatalf("status %+v %v", st, err)
 	}
 	if st, err = c.Stop(ctx, spec.ID); err != nil || st.State != "stopped" {
 		t.Fatalf("stop %+v %v", st, err)
 	}
 	res, err := c.ResolveAll(ctx, spec.ID)
-	if err != nil || res.Resolved == 0 || res.Remaining != 0 {
+	if err != nil || res.Resolved != 3 || res.Remaining != 0 {
 		t.Fatalf("resolve-all %+v %v", res, err)
 	}
 	var buf bytes.Buffer
 	if err := c.Ledger(ctx, spec.ID, &buf); err != nil {
 		t.Fatal(err)
 	}
-	ticketed := 0
+	ticketed, resolved := 0, 0
 	for _, line := range strings.Split(strings.TrimSpace(buf.String()), "\n") {
 		var row struct {
 			Kind   string `json:"kind"`
 			Ticket bool   `json:"ticket"`
+			Status int    `json:"status"`
 		}
 		if err := json.Unmarshal([]byte(line), &row); err != nil || row.Kind == "end" {
 			t.Fatalf("bad ledger line %q: %v", line, err)
@@ -163,9 +245,12 @@ func TestClientRoundTrip(t *testing.T) {
 		if row.Kind == "firing" && row.Ticket {
 			ticketed++
 		}
+		if row.Kind == "resolve" && row.Status >= 200 && row.Status < 300 {
+			resolved++
+		}
 	}
-	if ticketed == 0 {
-		t.Fatalf("no ticketed firing survived the SQLite round trip:\n%s", buf.String())
+	if ticketed != 3 || resolved != 3 {
+		t.Fatalf("want three ticketed firings and accepted resolves, got %d/%d:\n%s", ticketed, resolved, buf.String())
 	}
 	if _, err := c.Status(ctx, "nope"); !errors.Is(err, workerapi.ErrLaneNotFound) {
 		t.Fatalf("want ErrLaneNotFound, got %v", err)
