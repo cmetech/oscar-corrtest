@@ -155,8 +155,14 @@ func runFanIn(ctx context.Context, o RunOptions) (runErr error) {
 		latest = s
 		return ledger.Append(Entry{Kind: "observation", FanInDelta: true, Snapshot: &delta})
 	}
-	waitUntil := func(at time.Time, collect bool) error {
+	waitUntil := func(at time.Time, collect bool, ready func() bool) error {
 		for now().Before(at) {
+			if ready != nil && ready() {
+				// The exact predecessor proof is already available. Further
+				// serial collection can overrun the fixed offer window; retain
+				// this snapshot until the scheduled burst, then observe again.
+				collect, ready = false, nil
+			}
 			next := now().Add(2 * time.Second)
 			if collect {
 				// Collection work counts toward the interval; never replay missed ticks.
@@ -180,8 +186,9 @@ func runFanIn(ctx context.Context, o RunOptions) (runErr error) {
 	}
 	for round := 0; round < p.Repeats+2; round++ {
 		deadline := p.Start.Add(time.Duration(fanInRoundOffset(p, round)) * time.Second)
+		predecessorProved := false
 		if round == 2 && p.FixtureHoldSeconds == 900 {
-			if err := waitUntil(p.Start.Add(30*time.Second), true); err != nil {
+			if err := waitUntil(p.Start.Add(30*time.Second), true, nil); err != nil {
 				return err
 			}
 			manifest, err := BuildFanInFixtureManifest(p, latest)
@@ -197,7 +204,7 @@ func runFanIn(ctx context.Context, o RunOptions) (runErr error) {
 			if err := ledger.Append(Entry{Kind: "fixture-hold", FixtureManifest: &manifest}); err != nil {
 				return err
 			}
-			if err := waitUntil(manifest.CompletionDeadline, true); err != nil {
+			if err := waitUntil(manifest.CompletionDeadline, true, nil); err != nil {
 				return err
 			}
 			completion, document, modified, err := readFixtureCompletion(o.FixtureCompletionPath)
@@ -223,13 +230,22 @@ func runFanIn(ctx context.Context, o RunOptions) (runErr error) {
 			if err := ledger.Append(Entry{Kind: "fixture-ready", FixtureCompletion: &completion, FixtureCompletionDocument: document, FixtureCompletionModifiedAt: &modified, FixtureConsumedDigest: fmt.Sprintf("%x", digest)}); err != nil {
 				return err
 			}
-			if err := waitUntil(deadline, false); err != nil {
+			if err := waitUntil(deadline, false, nil); err != nil {
 				return err
 			}
-		} else if err := waitUntil(deadline, round > 0); err != nil {
-			return err
+		} else {
+			var ready func() bool
+			if round > 0 {
+				ready = func() bool {
+					predecessorProved = ProveFanInRound(p, latest, round-1) == nil
+					return predecessorProved
+				}
+			}
+			if err := waitUntil(deadline, round > 0, ready); err != nil {
+				return err
+			}
 		}
-		if round > 0 {
+		if round > 0 && !predecessorProved {
 			if err := ProveFanInRound(p, latest, round-1); err != nil {
 				return err
 			}
@@ -286,13 +302,13 @@ func runFanIn(ctx context.Context, o RunOptions) (runErr error) {
 		}
 	}
 	end := p.Start.Add(time.Duration(fanInRoundOffset(p, p.Repeats+2)) * time.Second)
-	if err := waitUntil(end, true); err != nil {
+	if err := waitUntil(end, true, nil); err != nil {
 		return err
 	}
 	if err := ProveFanInRound(p, latest, p.Repeats+1); err != nil {
 		return err
 	}
-	if err := waitUntil(end.Add(settle), true); err != nil {
+	if err := waitUntil(end.Add(settle), true, nil); err != nil {
 		return err
 	}
 	return nil
