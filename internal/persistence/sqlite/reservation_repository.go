@@ -72,7 +72,6 @@ func reserveTarget(ctx context.Context, tx *sql.Tx, targetID, ownerID, kind stri
 	_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO target_reservations(target_id, owner_id, kind, created_at) VALUES(?, ?, ?, ?)`,
 		targetID, ownerID, kind, formatTime(at))
 	return err
-	return err
 }
 
 // TargetReservations returns the reservations still held on targetID (every
