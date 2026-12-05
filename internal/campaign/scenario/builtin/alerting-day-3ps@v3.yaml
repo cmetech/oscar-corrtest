@@ -1,0 +1,229 @@
+# Built-in campaign scenario alerting-day-3ps@v3. Schema: docs/schema/campaign-scenario.schema.json
+apiVersion: corrtest.oscar/v1alpha1
+kind: CampaignScenario
+id: alerting-day-3ps
+version: v3
+seed: 20261113
+phases:
+  - name: preflight
+    start: -10m0s
+  - name: baseline
+    end: 2h30m0s
+  - name: correlation
+    start: 1m0s
+    end: 2h30m0s
+  - name: ticketing
+    end: 2h30m0s
+  - name: resend
+    start: 2m0s
+    end: 2h28m0s
+  - name: drain
+    start: 2h30m0s
+    end: 3h0m0s
+lanes:
+  baseline:
+    rate: 1.94
+    uniqueRatio: 0.9
+    poolSize: 100
+    instances: 50
+    severity:
+      critical: 0.05
+      major: 0.15
+      minor: 0.4
+      warning: 0.4
+    resolveAfter: 15m0s
+    ticketEveryNth: 12
+    ticketTo: 2h30m0s
+    bursts:
+      - at: 45m0s
+        for: 1m0s
+        rate: 4.34
+      - at: 1h45m0s
+        for: 1m0s
+        rate: 4.34
+    servers: 32
+  correlation:
+    setA:
+      - pattern: co_occurrence
+        level: builtin
+      - pattern: flood
+        level: builtin
+      - pattern: sequence
+        level: builtin
+      - pattern: persistence
+        level: builtin
+      - pattern: absence
+        level: builtin
+      - pattern: parent_child
+        level: builtin
+      - pattern: cross_source
+        level: builtin
+      - pattern: threshold
+        level: builtin
+      - pattern: flood
+        level: basic
+      - pattern: flood
+        level: advanced
+      - pattern: co_occurrence
+        level: basic
+      - pattern: co_occurrence
+        level: advanced
+      - pattern: sequence
+        level: basic
+      - pattern: sequence
+        level: advanced
+      - pattern: persistence
+        level: basic
+      - pattern: persistence
+        level: advanced
+      - pattern: absence
+        level: basic
+      - pattern: absence
+        level: advanced
+      - pattern: parent_child
+        level: basic
+      - pattern: parent_child
+        level: advanced
+      - pattern: cross_source
+        level: basic
+      - pattern: cross_source
+        level: advanced
+      - pattern: threshold
+        level: basic
+      - pattern: threshold
+        level: advanced
+    setB:
+      - pattern: co_occurrence
+        level: builtin
+      - pattern: flood
+        level: builtin
+      - pattern: sequence
+        level: builtin
+      - pattern: persistence
+        level: builtin
+      - pattern: absence
+        level: builtin
+      - pattern: parent_child
+        level: builtin
+      - pattern: cross_source
+        level: builtin
+      - pattern: threshold
+        level: builtin
+    ticketedPatterns:
+      - flood
+      - threshold
+    cycle: true
+    parentTickets: true
+    rate: 0.6
+    spikeRate: 1.2
+    parallel: 64
+    servers: 8
+  resend:
+    policies:
+      - key: R1
+        action: notification
+        mode: time
+        interval: 1m50s
+        maxResends: 5
+        cohort: 8
+        notifier: CAMPAIGN_SINK
+      - key: R2
+        action: notification
+        mode: occurrences
+        every: 3
+        fresh: true
+        cohort: 8
+        notifier: CAMPAIGN_SINK
+      - key: R3
+        action: notification
+        mode: either
+        interval: 5m0s
+        every: 5
+        maxResends: 2
+        fresh: true
+        cohort: 8
+        notifier: CAMPAIGN_SINK
+      - key: R4
+        action: ticket
+        mode: time
+        interval: 9m50s
+        maxResends: 2
+        cohort: 8
+        notifier: ALERTHISTORY
+      - key: R5
+        action: notification
+        mode: time
+        interval: 5m0s
+        cohort: 8
+        notifier: CAMPAIGN_SINK
+        escalation:
+          after: 4m0s
+          targetSeverity: critical
+        episode: 15m0s
+    redelivery: 2m10s
+    until: 2h26m0s
+  frontOffice:
+    users: 4
+    interval: 15s
+    jitter: 3s
+    searchEvery: 2m0s
+    sourceFilters: true
+  fingerprint:
+    at: 2m0s
+    repeats: 8
+    converge: 2m0s
+    verify: 55s
+    every: 1m0s
+  tasks:
+    job: monitor:check_connection:homelab
+    at: 1m0s
+    every: 1m0s
+    timeout: 4m0s
+    burstEvery: 5
+    burst: 3
+  report:
+    key: core-alarm-history-dump
+    at:
+      - 1h0m0s
+      - 2h0m0s
+    timeout: 20m0s
+  maintenance:
+    at: 1h6m0s
+    start: 1h10m0s
+    for: 5m0s
+    every: 20s
+    lag: 45s
+  receivers:
+    from: 2m0s
+    until: 2h27m0s
+    every: 30s
+    bound: 1m0s
+  pacing:
+    paced: true
+    offeredRate: 3
+    offeredSpikeRate: 6
+    smoothCorrelationOffers: true
+limits:
+  historyP95: 40s
+  drain: 15m0s
+  containerSlopeMiBPerHour: 512
+  frontOfficeP95: 2s
+  frontOfficeP99: 5s
+  correlationSuccess: 1
+  ticketSuccess: 1
+  resendSuccess: 1
+  regressionPct: 10
+  querySetVersion: q2
+  taskSuccess: 1
+  taskP95: 2m0s
+  homelabFailRise: 0.05
+precheck:
+  idleQueueDepth: 50
+  idleQueueAge: 30s
+  clockSkew: 250ms
+  targetDiskFreePct: 20
+  targetMemAvailPct: 25
+  runnerDiskFreeGiB: 10
+  metricsFreshness: 1m0s
+  restartWindow: 30m0s
+  historyRowsAdvisory: 5000000

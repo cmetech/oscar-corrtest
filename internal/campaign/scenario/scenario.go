@@ -53,7 +53,7 @@ type BurstSpec struct {
 // (P01 and its N01 control), so a reference always runs the whole document.
 type CaseRef struct {
 	Pattern string `json:"pattern"`
-	Level   string `json:"level"`
+	Level   string `json:"level" enum:"builtin,basic,advanced"`
 }
 
 type CorrelationSpec struct {
@@ -84,8 +84,8 @@ type EscalationSpec struct {
 
 type PolicySpec struct {
 	Key        string          `json:"key"`
-	Action     string          `json:"action"`
-	Mode       string          `json:"mode"`
+	Action     string          `json:"action" enum:"notification,ticket"`
+	Mode       string          `json:"mode" enum:"time,occurrences,either"`
 	Interval   time.Duration   `json:"interval"`
 	Every      int             `json:"every"`
 	MaxResends *int            `json:"maxResends"`
@@ -287,7 +287,7 @@ const (
 // NativeWorkloadSpec records the paths that must be observed through real
 // native routes. Enrollment here refers to canonical identity, not a policy.
 type NativeWorkloadSpec struct {
-	Cohorts           []NativeCohort `json:"cohorts"`
+	Cohorts           []NativeCohort `json:"cohorts" enum:"direct_no_policy,canonical_first_no_policy,canonical_repeat_no_policy"`
 	ManagedTL1        bool           `json:"managedTL1,omitempty"`
 	ConfiguredPolicy  bool           `json:"configuredPolicy,omitempty"`
 	ManagedPolicy     *PolicySpec    `json:"managedPolicy,omitempty"`

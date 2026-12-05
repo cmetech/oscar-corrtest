@@ -180,8 +180,9 @@ func traceFile(s scenario.Scenario) string {
 }
 
 // TestControllerTracesMatchFrozenOracle (OSC-490 AC-3a): every built-in's
-// controller trace under a fixed seed, run identity and clock equals the
-// trace frozen from the unchanged engine.
+// controller trace under a fixed seed, run identity and clock, from the Go
+// scenario and from its shipped file, equals the trace frozen from the
+// unchanged engine.
 func TestControllerTracesMatchFrozenOracle(t *testing.T) {
 	for _, s := range scenario.Builtins() {
 		t.Run(s.ID+"@"+s.Version, func(t *testing.T) {
@@ -201,6 +202,13 @@ func TestControllerTracesMatchFrozenOracle(t *testing.T) {
 			}
 			if got != string(want) {
 				t.Fatalf("controller trace differs from %s (first difference: %s)", traceFile(s), firstDiff(string(want), got))
+			}
+			fromFile, err := scenario.BuiltinFile(s.ID + "@" + s.Version)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := controllerTrace(t, fromFile); got != string(want) {
+				t.Fatalf("file-loaded controller trace differs from %s (first difference: %s)", traceFile(s), firstDiff(string(want), got))
 			}
 		})
 	}

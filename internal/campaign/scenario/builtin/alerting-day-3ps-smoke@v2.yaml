@@ -1,0 +1,138 @@
+# Built-in campaign scenario alerting-day-3ps-smoke@v2. Schema: docs/schema/campaign-scenario.schema.json
+apiVersion: corrtest.oscar/v1alpha1
+kind: CampaignScenario
+id: alerting-day-3ps-smoke
+version: v2
+custom: true
+seed: 20261113
+phases:
+  - name: preflight
+    start: -2m0s
+  - name: baseline
+    end: 12m0s
+  - name: correlation
+    start: 1m0s
+    end: 12m0s
+  - name: ticketing
+    end: 12m0s
+  - name: resend
+    start: 1m0s
+    end: 11m0s
+  - name: drain
+    start: 12m0s
+    end: 15m0s
+lanes:
+  baseline:
+    rate: 2.66
+    uniqueRatio: 0.9
+    poolSize: 100
+    instances: 50
+    severity:
+      critical: 0.05
+      major: 0.15
+      minor: 0.4
+      warning: 0.4
+    resolveAfter: 1m0s
+    ticketEveryNth: 100
+    ticketTo: 12m0s
+    bursts:
+      - at: 4m0s
+        for: 1m0s
+        rate: 5.46
+      - at: 7m0s
+        for: 1m0s
+        rate: 5.46
+  correlation:
+    setA:
+      - pattern: flood
+        level: builtin
+    setB:
+      - pattern: threshold
+        level: builtin
+    ticketedPatterns:
+      - flood
+      - threshold
+    cycle: true
+    parentTickets: true
+    rate: 0.2
+    spikeRate: 0.4
+    parallel: 8
+  resend:
+    policies:
+      - key: R1
+        action: notification
+        mode: time
+        interval: 50s
+        maxResends: 2
+        cohort: 2
+        notifier: CAMPAIGN_SINK
+      - key: R5
+        action: notification
+        mode: time
+        interval: 2m0s
+        cohort: 2
+        notifier: CAMPAIGN_SINK
+        escalation:
+          after: 2m0s
+          targetSeverity: critical
+        episode: 5m0s
+    redelivery: 2m10s
+    until: 10m30s
+  frontOffice:
+    users: 4
+    interval: 15s
+    jitter: 3s
+    searchEvery: 2m0s
+  fingerprint:
+    at: 1m0s
+    repeats: 5
+    converge: 2m0s
+    verify: 55s
+    every: 1m0s
+  tasks:
+    job: monitor:check_connection:homelab
+    at: 1m0s
+    every: 1m0s
+    timeout: 4m0s
+    burstEvery: 5
+    burst: 3
+  report:
+    key: core-alarm-history-dump
+    at:
+      - 4m0s
+    timeout: 7m0s
+  maintenance:
+    at: 6m0s
+    start: 8m0s
+    for: 3m0s
+    every: 10s
+    lag: 45s
+  pacing:
+    paced: true
+    offeredRate: 3
+    offeredSpikeRate: 6
+    smoothCorrelationOffers: true
+limits:
+  historyP95: 40s
+  drain: 15m0s
+  containerSlopeMiBPerHour: 512
+  frontOfficeP95: 2s
+  frontOfficeP99: 5s
+  correlationSuccess: 1
+  ticketSuccess: 1
+  resendSuccess: 1
+  regressionPct: 10
+  querySetVersion: q2
+  taskSuccess: 1
+  taskP95: 2m0s
+  homelabFailRise: 0.05
+precheck:
+  idleQueueDepth: 50
+  idleQueueAge: 30s
+  clockSkew: 250ms
+  targetDiskFreePct: 20
+  targetMemAvailPct: 25
+  runnerDiskFreeGiB: 10
+  metricsFreshness: 1m0s
+  restartWindow: 30m0s
+  historyRowsAdvisory: 5000000

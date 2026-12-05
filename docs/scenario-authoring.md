@@ -266,7 +266,7 @@ Regenerate the schema from the typed scenario contract with:
 
 ```sh
 go run ./cmd/generate-scenario-schema
-git diff --exit-code docs/schema/correlation-scenario.schema.json
+git diff --exit-code docs/schema/correlation-scenario.schema.json docs/schema/campaign-scenario.schema.json
 ```
 
 The second command is the byte-drift check: it must produce no diff after a
