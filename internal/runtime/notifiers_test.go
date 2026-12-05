@@ -53,7 +53,7 @@ func TestScenarioNamingMissingNotifierIsRefusedBeforeMutation(t *testing.T) {
 
 func TestBuiltinUsesTargetNotifier(t *testing.T) {
 	r, target, _ := notifierTarget(t, `{"name":"ops-webhook"}`)
-	document, capabilities := r.builtinForTarget(context.Background(), target, "parent_child", "phase_b_dispatch")
+	document, capabilities, _ := r.builtinForTarget(context.Background(), target, "parent_child", "phase_b_dispatch")
 	if document.Cases[0].TagForNotifiers[0] != "ops-webhook" || len(capabilities.Notifiers) != 1 {
 		t.Fatalf("document = %+v capabilities = %+v", document.Cases[0], capabilities)
 	}
@@ -61,7 +61,7 @@ func TestBuiltinUsesTargetNotifier(t *testing.T) {
 
 func TestScenarioWithoutNotifiersSkipsLookup(t *testing.T) {
 	r, target, seen := notifierTarget(t, `{"name":"ops-webhook"}`)
-	if names := r.targetNotifiers(context.Background(), target, scenario.Builtin("flood")); names != nil || len(seen()) != 0 {
+	if names, _ := r.targetNotifiers(context.Background(), target, scenario.Builtin("flood")); names != nil || len(seen()) != 0 {
 		t.Fatalf("names = %v requests = %v", names, seen())
 	}
 }
@@ -69,5 +69,30 @@ func TestScenarioWithoutNotifiersSkipsLookup(t *testing.T) {
 func TestSnapshotRecordsOSCARVersion(t *testing.T) {
 	if got := (Diagnostic{OSCARVersion: oscar.UnknownVersion}).snapshot().OSCARVersion; got != oscar.UnknownVersion {
 		t.Fatalf("version = %q", got)
+	}
+}
+
+func TestPreviewUsesTargetNotifierAndRefusal(t *testing.T) {
+	r, target, _ := notifierTarget(t, `{"name":"ops-webhook"}`)
+	plan, err := r.PreviewBuiltin(context.Background(), target.ID, "parent_child", "phase_b_dispatch")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprint(plan.Cases[0].Rule); !strings.Contains(got, "ops-webhook") || strings.Contains(got, "email") {
+		t.Fatalf("rule = %s", got)
+	}
+	if _, err := r.PreviewScenario(context.Background(), target.ID, scenario.Builtin("parent_child"), "phase_b_dispatch"); err == nil || !strings.Contains(err.Error(), `"email"`) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestUnreadableNotifierListWarningReachesSnapshot(t *testing.T) {
+	r, target, _ := notifierTarget(t, `not-json`)
+	_, _, warning := r.builtinForTarget(context.Background(), target, "parent_child", "phase_b_dispatch")
+	if warning == "" {
+		t.Fatal("no warning")
+	}
+	if got := (Diagnostic{NotifierWarning: warning}).snapshot().NotifierWarning; got != warning {
+		t.Fatalf("snapshot warning = %q", got)
 	}
 }

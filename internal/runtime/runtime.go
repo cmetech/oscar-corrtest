@@ -58,6 +58,8 @@ type Diagnostic struct {
 	Compatible     bool                   `json:"compatible"`
 	Detail         string                 `json:"detail,omitempty"`
 	OSCARVersion   string                 `json:"oscarVersion"`
+	// NotifierWarning says why notifier names went unchecked, when they did.
+	NotifierWarning string `json:"notifierWarning,omitempty"`
 }
 
 // Runtime owns one process's durable services.
@@ -194,29 +196,34 @@ func (r *Runtime) newOSCARClient(target domain.Target, inputPaths ...string) (*o
 	return client, nil
 }
 
-// PreviewBuiltin compiles an isolated plan without creating a durable run or contacting OSCAR.
+// PreviewBuiltin compiles an isolated plan without creating a durable run. Its only
+// OSCAR call is a read-only notifier lookup when the scenario names notifiers.
 func (r *Runtime) PreviewBuiltin(ctx context.Context, targetID, pattern, pipelineMode string) (compiler.Plan, error) {
-	if _, err := r.GetTarget(ctx, targetID); err != nil {
+	target, err := r.GetTarget(ctx, targetID)
+	if err != nil {
 		return compiler.Plan{}, err
 	}
 	id, err := domain.NewRunID(rand.Reader)
 	if err != nil {
 		return compiler.Plan{}, fmt.Errorf("create preview identity: %w", err)
 	}
-	preview := domain.Run{ID: id.String(), ShortToken: id.Short()}
-	return compiler.Compile(preview, scenario.Builtin(pattern), compiler.Capabilities{PipelineMode: pipelineMode})
+	document, capabilities, _ := r.builtinForTarget(ctx, target, pattern, pipelineMode)
+	return compiler.Compile(domain.Run{ID: id.String(), ShortToken: id.Short()}, document, capabilities)
 }
 
-// PreviewScenario compiles a strict custom document without persistence or network activity.
+// PreviewScenario compiles a strict custom document without persistence. Its only
+// OSCAR call is a read-only notifier lookup when the scenario names notifiers.
 func (r *Runtime) PreviewScenario(ctx context.Context, targetID string, document scenario.Scenario, pipelineMode string) (compiler.Plan, error) {
-	if _, err := r.GetTarget(ctx, targetID); err != nil {
+	target, err := r.GetTarget(ctx, targetID)
+	if err != nil {
 		return compiler.Plan{}, err
 	}
 	id, err := domain.NewRunID(rand.Reader)
 	if err != nil {
 		return compiler.Plan{}, fmt.Errorf("create preview identity: %w", err)
 	}
-	return compiler.Compile(domain.Run{ID: id.String(), ShortToken: id.Short()}, document, compiler.Capabilities{PipelineMode: pipelineMode})
+	notifiers, _ := r.targetNotifiers(ctx, target, document)
+	return compiler.Compile(domain.Run{ID: id.String(), ShortToken: id.Short()}, document, compiler.Capabilities{PipelineMode: pipelineMode, Notifiers: notifiers})
 }
 
 // ExecuteBuiltin serializes live mutation runs through the same durable runtime used by CLI and UI.
@@ -234,7 +241,7 @@ func (r *Runtime) ExecuteBuiltin(ctx context.Context, targetID, pattern, pipelin
 	if err != nil {
 		return domain.Run{}, err
 	}
-	document, capabilities := r.builtinForTarget(ctx, target, pattern, pipelineMode)
+	document, capabilities, notifierWarning := r.builtinForTarget(ctx, target, pattern, pipelineMode)
 	plan, err := compiler.Compile(run, document, capabilities)
 	if err != nil {
 		return run, err
@@ -244,6 +251,7 @@ func (r *Runtime) ExecuteBuiltin(ctx context.Context, targetID, pattern, pipelin
 		return run, err
 	}
 	diagnostic := r.diagnose(ctx, client, target, run, plan, pipelineMode)
+	diagnostic.NotifierWarning = notifierWarning
 	engine := runner.New(r.database, client, runner.Options{EvidenceWriter: r.evidenceWriter()})
 	executeErr := engine.Execute(ctx, run, plan, diagnostic.snapshot())
 	stored, getErr := r.GetRun(context.Background(), run.ID)
@@ -274,7 +282,8 @@ func (r *Runtime) executeScenarioLocked(ctx context.Context, targetID string, do
 	if err != nil {
 		return domain.Run{}, err
 	}
-	plan, err := compiler.Compile(run, document, compiler.Capabilities{PipelineMode: pipelineMode, Notifiers: r.targetNotifiers(ctx, target, document)})
+	notifiers, notifierWarning := r.targetNotifiers(ctx, target, document)
+	plan, err := compiler.Compile(run, document, compiler.Capabilities{PipelineMode: pipelineMode, Notifiers: notifiers})
 	if err != nil {
 		return run, err
 	}
@@ -283,6 +292,7 @@ func (r *Runtime) executeScenarioLocked(ctx context.Context, targetID string, do
 		return run, err
 	}
 	diagnostic := r.diagnose(ctx, client, target, run, plan, pipelineMode)
+	diagnostic.NotifierWarning = notifierWarning
 	executeErr := runner.New(r.database, client, runner.Options{EvidenceWriter: r.evidenceWriter()}).Execute(ctx, run, plan, diagnostic.snapshot())
 	stored, getErr := r.GetRun(context.Background(), run.ID)
 	if getErr != nil {
@@ -312,7 +322,7 @@ func (r *Runtime) StartBuiltin(ctx context.Context, targetID, pattern, pipelineM
 	if err != nil {
 		return domain.Run{}, err
 	}
-	document, capabilities := r.builtinForTarget(ctx, target, pattern, pipelineMode)
+	document, capabilities, notifierWarning := r.builtinForTarget(ctx, target, pattern, pipelineMode)
 	plan, err := compiler.Compile(run, document, capabilities)
 	if err != nil {
 		release()
@@ -323,6 +333,7 @@ func (r *Runtime) StartBuiltin(ctx context.Context, targetID, pattern, pipelineM
 		r.runMu.Lock()
 		defer r.runMu.Unlock()
 		diagnostic := r.diagnose(executionCtx, client, target, run, plan, pipelineMode)
+		diagnostic.NotifierWarning = notifierWarning
 		engine := runner.New(r.database, client, runner.Options{EvidenceWriter: r.evidenceWriter()})
 		_ = engine.Execute(executionCtx, run, plan, diagnostic.snapshot())
 	}()
@@ -363,7 +374,8 @@ func (r *Runtime) startScenario(ctx context.Context, targetID, scenarioID string
 	if err != nil {
 		return domain.Run{}, err
 	}
-	plan, err := compiler.Compile(run, document, compiler.Capabilities{PipelineMode: pipelineMode, Notifiers: r.targetNotifiers(ctx, target, document)})
+	notifiers, notifierWarning := r.targetNotifiers(ctx, target, document)
+	plan, err := compiler.Compile(run, document, compiler.Capabilities{PipelineMode: pipelineMode, Notifiers: notifiers})
 	if err != nil {
 		release()
 		return domain.Run{}, err
@@ -373,6 +385,7 @@ func (r *Runtime) startScenario(ctx context.Context, targetID, scenarioID string
 		r.runMu.Lock()
 		defer r.runMu.Unlock()
 		diagnostic := r.diagnose(executionCtx, client, target, run, plan, pipelineMode)
+		diagnostic.NotifierWarning = notifierWarning
 		_ = runner.New(r.database, client, runner.Options{EvidenceWriter: r.evidenceWriter()}).Execute(executionCtx, run, plan, diagnostic.snapshot())
 	}()
 	return run, nil
@@ -400,31 +413,32 @@ func (r *Runtime) CancelRun(ctx context.Context, runID string) error {
 
 // targetNotifiers reads the target's notifier names when the document names any.
 // nil means unknown: the compiler then skips the notifier check.
-func (r *Runtime) targetNotifiers(ctx context.Context, target domain.Target, document scenario.Scenario) []string {
+// The warning is non-empty when the list could not be read.
+func (r *Runtime) targetNotifiers(ctx context.Context, target domain.Target, document scenario.Scenario) ([]string, string) {
 	named := false
 	for _, item := range document.Cases {
 		named = named || len(item.TagForNotifiers)+len(item.SuppressForNotifiers) > 0
 	}
 	if !named {
-		return nil
+		return nil, ""
 	}
 	client, err := r.newOSCARClient(target)
-	if err != nil {
-		return nil
+	if err == nil {
+		var names []string
+		if names, err = client.NotifierNames(ctx); err == nil {
+			return names, ""
+		}
 	}
-	names, err := client.NotifierNames(ctx)
-	if err != nil {
-		r.logger.Warn("OSCAR notifier list unavailable; notifier names unchecked", "target_id", target.ID, "error", err)
-		return nil
-	}
-	return names
+	warning := "OSCAR notifier list unavailable; notifier names unchecked: " + err.Error()
+	r.logger.Warn(warning, "target_id", target.ID)
+	return nil, warning
 }
 
 // builtinForTarget swaps the built-in default notifier for one the target has.
-func (r *Runtime) builtinForTarget(ctx context.Context, target domain.Target, pattern, pipelineMode string) (scenario.Scenario, compiler.Capabilities) {
+func (r *Runtime) builtinForTarget(ctx context.Context, target domain.Target, pattern, pipelineMode string) (scenario.Scenario, compiler.Capabilities, string) {
 	document := scenario.Builtin(pattern)
-	notifiers := r.targetNotifiers(ctx, target, document)
-	return scenario.PreferNotifier(document, notifiers), compiler.Capabilities{PipelineMode: pipelineMode, Notifiers: notifiers}
+	notifiers, warning := r.targetNotifiers(ctx, target, document)
+	return scenario.PreferNotifier(document, notifiers), compiler.Capabilities{PipelineMode: pipelineMode, Notifiers: notifiers}, warning
 }
 
 // Doctor performs the same rule-schema and label-survival preflight used by execution.
@@ -509,7 +523,7 @@ func (r *Runtime) diagnose(ctx context.Context, client *oscar.Client, target dom
 
 func (diagnostic Diagnostic) snapshot() runner.CapabilitySnapshot {
 	return runner.CapabilitySnapshot{APIProfile: diagnostic.APIProfile, PipelineMode: diagnostic.PipelineMode,
-		Ready: diagnostic.RuleValidation, LabelsSurvived: diagnostic.Compatible, Compatibility: diagnostic.Compatible, ReadinessDetail: diagnostic.Detail, OSCARVersion: diagnostic.OSCARVersion}
+		Ready: diagnostic.RuleValidation, LabelsSurvived: diagnostic.Compatible, Compatibility: diagnostic.Compatible, ReadinessDetail: diagnostic.Detail, OSCARVersion: diagnostic.OSCARVersion, NotifierWarning: diagnostic.NotifierWarning}
 }
 
 // Readiness returns the immutable startup readiness snapshot.
