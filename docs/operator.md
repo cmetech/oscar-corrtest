@@ -60,6 +60,33 @@ To post one Slack line (run ID, scenario, verdict, duration) when each run finis
 For a release qualification against a disposable Phase-B OSCAR deployment,
 use the separately gated procedure in [live-qualification.md](live-qualification.md).
 
+The CorrTest service owns runs (OSC-493). While it runs, `run`, `runs list`,
+`runs show` and `runs stop` are clients of its API at the configured listen
+address (`/api/v1/runs`) and never open the ledger, so a run started from the
+CLI, the UI or an agent can be stopped from any of them. If another process
+holds the state directory but no service answers, these commands exit 1 and
+change nothing. Without a service, `run` executes standalone only when no
+target reservation or unfinished campaign is pending; otherwise it names the
+holder and refuses. `runs stop` always needs the service.
+
+Every campaign and correlation run holds a target reservation from admission
+until its cleanup is verified `CLEAN` (or `NOT_REQUIRED`). A campaign holds its
+target alone; correlation runs share a target with each other but not with a
+campaign. A `DIRTY` or `UNKNOWN` run keeps its reservation until
+`cleanup retry` (or `campaign cleanup`) verifies it.
+
+After a restart the service recovers unfinished campaigns. A campaign whose
+records show the worker lane may have been dispatched is torn down only after
+the beast01 worker fences the lane: it stops the lane, waits for it to finish
+and refuses any later Start for it in that worker boot. Every Start carries the
+worker boot identity recorded before dispatch, so a Start delayed across a
+worker restart is refused. Until the worker confirms, the campaign stays
+unfinished with cleanup `UNKNOWN`, keeps its reservation and recovery retries
+every minute. Records from before OSC-493 carry no boot identity and are never
+confirmed automatically. The controller and the worker must run the same
+CorrTest version: a newer worker refuses Starts without a boot identity, and an
+older worker has no fence route.
+
 Browser runs can be cancelled from their run-detail page. The process detaches a bounded cleanup context from the cancelled operation, persists terminal cleanup evidence, and waits for active cleanup before closing SQLite during shutdown.
 
 Preview retention before applying it:

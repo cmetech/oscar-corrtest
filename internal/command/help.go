@@ -318,6 +318,7 @@ var helpTopics = map[string]helpTopic{
 			{"list", "Filter and list saved runs."},
 			{"show", "Show one run's status and verdict."},
 			{"delete", "Delete one cleanup-safe run and its local evidence."},
+			{"stop", "Ask the running CorrTest service to stop one run and clean up."},
 		},
 		examples: []string{"oscar-corrtest runs list", "oscar-corrtest runs show <run-id>", "oscar-corrtest runs delete <run-id> --yes"},
 	},
@@ -339,6 +340,13 @@ var helpTopics = map[string]helpTopic{
 		description: "Show the stored lifecycle, verdict, and cleanup state for one exact run ID.",
 		options:     append(commonHelpOptions(), helpItem{"--output <format>", "Output format: human or json (default human)."}),
 		examples:    []string{"oscar-corrtest runs show crt_0123456789", "oscar-corrtest runs show crt_0123456789 --output json"},
+	},
+	"runs stop": {
+		usage:       "oscar-corrtest runs stop <run-id> [options]",
+		description: "Ask the CorrTest service, which owns every active run, to stop one run. Cleanup starts at once; 'runs show' reports when it completes.",
+		options:     append(commonHelpOptions(), helpItem{"--output <format>", "Output format: human or json (default human)."}),
+		examples:    []string{"oscar-corrtest runs stop crt_0123456789"},
+		notes:       []string{"Needs the running service; without it the command changes nothing and exits 1."},
 	},
 	"runs delete": {
 		usage:       "oscar-corrtest runs delete <exact-run-id> --yes [options]",
