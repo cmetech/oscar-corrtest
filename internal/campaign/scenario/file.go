@@ -117,9 +117,13 @@ func (f File) Scenario() Scenario {
 // DecodeFile reads a campaign scenario file (YAML, or JSON), rejecting
 // unknown fields and invalid values with the field's path.
 func DecodeFile(r io.Reader) (File, error) {
-	var raw any
-	if err := yaml.NewDecoder(r).Decode(&raw); err != nil {
+	var raw, extra any
+	yd := yaml.NewDecoder(r)
+	if err := yd.Decode(&raw); err != nil {
 		return File{}, fmt.Errorf("campaign scenario: %w", err)
+	}
+	if err := yd.Decode(&extra); !errors.Is(err, io.EOF) {
+		return File{}, errors.New("campaign scenario: a file holds one YAML document")
 	}
 	norm, err := normalize(raw, reflect.TypeFor[File](), "")
 	if err != nil {
@@ -289,6 +293,9 @@ func (f File) Validate() error {
 			bad(path+".name", "duplicate phase %q", p.Name)
 		}
 		seen[p.Name], drain = true, drain || p.Name == "drain"
+		if p.Start < 0 && p.Name != "preflight" {
+			bad(path+".start", "must not be negative (only preflight runs before T0)")
+		}
 		if p.End < p.Start {
 			bad(path+".end", "ends before it starts")
 		}
@@ -338,6 +345,9 @@ func (f File) Validate() error {
 			}
 		}
 		if r := l.Resend; r != nil {
+			if r.Redelivery < 0 {
+				bad("lanes.resend.redelivery", "must not be negative")
+			}
 			keys := map[string]bool{}
 			for i, p := range r.Policies {
 				path := fmt.Sprintf("lanes.resend.policies[%d]", i)
@@ -347,6 +357,12 @@ func (f File) Validate() error {
 				keys[p.Key] = true
 				if p.Cohort < 0 {
 					bad(path+".cohort", "must not be negative")
+				}
+				if p.Interval < 0 || (p.Interval == 0 && p.Mode != "occurrences") {
+					bad(path+".interval", "must be positive for mode %s", p.Mode)
+				}
+				if p.MaxResends != nil && *p.MaxResends < 0 {
+					bad(path+".maxResends", "must not be negative")
 				}
 			}
 		}

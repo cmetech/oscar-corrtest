@@ -34,7 +34,16 @@ corr item setB parent_child:builtin ticket=false alerts=4
 corr item setB cross_source:builtin ticket=false alerts=5
 corr item setB threshold:builtin ticket=true alerts=6
 fingerprint round devices corrtest-fp-merge corrtest-fp-split
+10m0s fingerprint enable
+10m0s fingerprint preflight
+10m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=10m0s
+10m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=10m0s
+10m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=10m0s
+10m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=10m0s
+10m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=10m0s
+10m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=10m0s
 11m0s correlation absence-basic alerts=9 doc=bd8a1cfb4683
+11m0s history read
 11m30s resend Campaign-trace-run-resend-either-1 startsAt=11m30s
 11m30s resend Campaign-trace-run-resend-either-10 startsAt=11m30s
 11m30s resend Campaign-trace-run-resend-either-2 startsAt=11m30s

@@ -269,6 +269,11 @@ go run ./cmd/generate-scenario-schema
 git diff --exit-code docs/schema/correlation-scenario.schema.json docs/schema/campaign-scenario.schema.json
 ```
 
+Campaign built-ins have two sources of truth for now: the Go definitions in
+`internal/campaign/scenario/scenario.go` and the shipped files in
+`internal/campaign/scenario/builtin/`. Edit both in one change; the
+preservation tests fail when they disagree.
+
 The second command is the byte-drift check: it must produce no diff after a
 committed schema update. Release archives carry this schema together with this
 guide, the built-in catalog, and the operator guide.
