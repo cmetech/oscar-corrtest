@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -57,9 +58,13 @@ type wireEvent struct {
 }
 
 type wireAssertion struct {
-	Kind    string  `yaml:"kind"`
-	Outcome *string `yaml:"outcome,omitempty"`
-	Equals  int     `yaml:"equals"`
+	Kind    string      `yaml:"kind"`
+	Outcome *string     `yaml:"outcome,omitempty"`
+	Equals  *int        `yaml:"equals,omitempty"`
+	Min     *int        `yaml:"min,omitempty"`
+	Max     *int        `yaml:"max,omitempty"`
+	Within  string      `yaml:"within,omitempty"`
+	Match   *FieldMatch `yaml:"match,omitempty"`
 }
 
 type caseFieldPresence struct {
@@ -90,18 +95,56 @@ func (assertion *wireAssertion) UnmarshalYAML(value *yaml.Node) error {
 				return err
 			}
 			assertion.Outcome = &outcome
-		case "equals":
-			if err := item.Decode(&assertion.Equals); err != nil {
+		case "equals", "min", "max":
+			var count int
+			if err := item.Decode(&count); err != nil {
 				return err
 			}
+			*map[string]**int{"equals": &assertion.Equals, "min": &assertion.Min, "max": &assertion.Max}[key] = &count
+		case "within":
+			if err := item.Decode(&assertion.Within); err != nil {
+				return err
+			}
+		case "match":
+			match, err := decodeFieldMatch(item)
+			if err != nil {
+				return err
+			}
+			assertion.Match = &match
 		default:
 			return fmt.Errorf("unknown assertion field %q", key)
 		}
 	}
-	if !seen["kind"] || !seen["equals"] {
-		return fmt.Errorf("assertion requires kind and explicit equals")
+	if !seen["kind"] || seen["equals"] == (seen["min"] || seen["max"]) {
+		return fmt.Errorf("assertion requires kind and exactly one of equals or min/max")
 	}
 	return nil
+}
+
+func decodeFieldMatch(value *yaml.Node) (FieldMatch, error) {
+	var match FieldMatch
+	if value.Kind != yaml.MappingNode {
+		return match, fmt.Errorf("assertion match must be a mapping")
+	}
+	seen := map[string]bool{}
+	for index := 0; index < len(value.Content); index += 2 {
+		key, item := value.Content[index].Value, value.Content[index+1]
+		if seen[key] {
+			return match, fmt.Errorf("mapping key %q already defined", key)
+		}
+		seen[key] = true
+		target := map[string]*string{"field": &match.Field, "equals": &match.Equals, "regex": &match.Regex}[key]
+		if target == nil {
+			return match, fmt.Errorf("unknown assertion match field %q", key)
+		}
+		if err := item.Decode(target); err != nil {
+			return match, err
+		}
+	}
+	if !seen["field"] || seen["equals"] == seen["regex"] {
+		return match, fmt.Errorf("assertion match requires field and exactly one of equals or regex")
+	}
+	return match, nil
 }
 
 // Decode accepts exactly one strict YAML or JSON document with no aliases.
@@ -418,7 +461,18 @@ func decodeAssertions(name string, wire []wireAssertion) ([]Assertion, error) {
 		if assertion.Outcome != nil {
 			outcome = *assertion.Outcome
 		}
-		result = append(result, Assertion{Kind: assertion.Kind, Outcome: outcome, Equals: assertion.Equals})
+		converted := Assertion{Kind: assertion.Kind, Outcome: outcome, Min: assertion.Min, Max: assertion.Max, Match: assertion.Match}
+		if assertion.Equals != nil {
+			converted.Equals = *assertion.Equals
+		}
+		if assertion.Within != "" {
+			within, err := time.ParseDuration(assertion.Within)
+			if err != nil || within <= 0 {
+				return nil, fmt.Errorf("case %q assertion within must be a positive Go duration", name)
+			}
+			converted.Within = within
+		}
+		result = append(result, converted)
 	}
 
 	return result, nil
@@ -434,6 +488,9 @@ func validateAssertions(name string, assertions []Assertion) error {
 		}
 		if assertion.Equals < 0 || assertion.Equals > MaxExpectedCount || len(assertion.Outcome) > MaxOutcomeLength {
 			return fmt.Errorf("case %q assertion is outside the safe budget", name)
+		}
+		if err := validateAssertionChecks(assertion); err != nil {
+			return fmt.Errorf("case %q %w", name, err)
 		}
 		if (assertion.Kind == "audit-count" || assertion.Kind == "parent-link-count" || assertion.Kind == "source-episode-state-count") && strings.TrimSpace(assertion.Outcome) == "" {
 			return fmt.Errorf("case %q assertion outcome is required", name)
@@ -466,6 +523,43 @@ func validateNamedEpisodeAssertions(item Case) error {
 			}
 		}
 		break
+	}
+	return nil
+}
+
+// recordKinds count concrete History or audit records, so they support latency and field checks.
+var recordKinds = map[string]bool{"synthetic-alert-count": true, "audit-count": true, "parent-link-count": true}
+
+// MatchFields lists the record fields a field match may name besides labels.<name>.
+var MatchFields = []string{"status", "severity", "outcome", "reason"}
+
+func validateAssertionChecks(assertion Assertion) error {
+	if assertion.Ranged() {
+		if assertion.Kind == "downstream-no-match-count" || assertion.Equals != 0 {
+			return fmt.Errorf("assertion range is not supported here")
+		}
+		low, high := assertion.Bounds()
+		if low < 0 || low > MaxExpectedCount || high > MaxExpectedCount || (assertion.Max != nil && (high < 0 || high < low)) {
+			return fmt.Errorf("assertion range is outside the safe budget")
+		}
+	}
+	if (assertion.Within != 0 || assertion.Match != nil) && !recordKinds[assertion.Kind] {
+		return fmt.Errorf("%s assertion does not support within or match", assertion.Kind)
+	}
+	if assertion.Within < 0 || assertion.Within > MaxScenarioDuration {
+		return fmt.Errorf("assertion within is outside the safe budget")
+	}
+	if match := assertion.Match; match != nil {
+		label, isLabel := strings.CutPrefix(match.Field, "labels.")
+		if isLabel && !labelName.MatchString(label) || !isLabel && !slices.Contains(MatchFields, match.Field) {
+			return fmt.Errorf("assertion match field %q is unsupported", match.Field)
+		}
+		if (match.Equals == "") == (match.Regex == "") || len(match.Equals) > MaxOutcomeLength || len(match.Regex) > MaxOutcomeLength {
+			return fmt.Errorf("assertion match needs exactly one bounded equals or regex")
+		}
+		if _, err := regexp.Compile(match.Regex); err != nil {
+			return fmt.Errorf("assertion match regex is invalid")
+		}
 	}
 	return nil
 }

@@ -223,8 +223,10 @@ does not round-trip name+pattern+description (`:190-204`).
 `observation.go:24` `observeCase` — poll → evaluate → (optional stabilization
 re-read) → verdict; `requiresFullWindow` (`assertions.go:59`) forces the whole
 window whenever an assertion expects `equals: 0`, so negative controls cannot
-pass early. `assertions.go:19` implements exactly three assertion kinds and
-exact-count equality only. `discoverAttemptedHistory` (`runner.go:410`) recovers
+pass early. `assertions.go` counts evidence per kind, then applies an exact count or an
+inclusive `min`/`max` range, an optional `within` latency limit (first stimulus
+to earliest counted record) and an optional `match` field check (equals/regex)
+on History or audit rows. `discoverAttemptedHistory` (`runner.go:410`) recovers
 server identities for alerts that were sent before a failure so cleanup can
 still resolve them.
 
@@ -395,7 +397,9 @@ drift-tested by `schema_contract_test.go`. Regenerate with
   follow a `firing` one for the same role and may not change labels).
 - Assertion: `kind` ∈ {`synthetic-alert-count`, `audit-count`,
   `parent-link-count`}, `outcome` (required for the two audit kinds, forbidden
-  for `synthetic-alert-count`), `equals` (0–100, exact count).
+  for `synthetic-alert-count`), `equals` (0–100, exact count) XOR `min`/`max`
+  (inclusive range), optional `within` (latency) and `match` (`field` +
+  `equals`|`regex`) for the record kinds.
 
 Key schema line refs: root `required` L8-16; `cases` `minItems/maxItems: 2` with
 an `allOf` requiring exactly one `P01/positive` and one `N01/negative` L21-86;

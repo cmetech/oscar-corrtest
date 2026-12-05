@@ -53,6 +53,38 @@ type Assertion struct {
 	Kind    string `json:"kind" yaml:"kind"`
 	Outcome string `json:"outcome,omitempty" yaml:"outcome,omitempty"`
 	Equals  int    `json:"equals" yaml:"equals"`
+	// Min and Max replace Equals with an inclusive count range; either may be omitted.
+	Min *int `json:"min,omitempty" yaml:"min,omitempty"`
+	Max *int `json:"max,omitempty" yaml:"max,omitempty"`
+	// Within limits the latency from the first injected stimulus to the earliest counted record.
+	Within time.Duration `json:"within,omitempty" yaml:"within,omitempty"`
+	// Match requires every counted record to carry a matching field value.
+	Match *FieldMatch `json:"match,omitempty" yaml:"match,omitempty"`
+}
+
+// FieldMatch compares one field of each counted record by equality or regex.
+type FieldMatch struct {
+	Field  string `json:"field" yaml:"field"`
+	Equals string `json:"equals,omitempty" yaml:"equals,omitempty"`
+	Regex  string `json:"regex,omitempty" yaml:"regex,omitempty"`
+}
+
+// Ranged reports whether the assertion uses min/max instead of an exact count.
+func (a Assertion) Ranged() bool { return a.Min != nil || a.Max != nil }
+
+// Bounds returns the inclusive count range; an omitted max is unbounded (-1).
+func (a Assertion) Bounds() (int, int) {
+	if !a.Ranged() {
+		return a.Equals, a.Equals
+	}
+	low, high := 0, -1
+	if a.Min != nil {
+		low = *a.Min
+	}
+	if a.Max != nil {
+		high = *a.Max
+	}
+	return low, high
 }
 
 // IdentityKey distinguishes named children without changing legacy role-based resolution.

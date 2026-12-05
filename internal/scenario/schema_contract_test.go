@@ -23,6 +23,7 @@ func TestPublicContractCoversClosedWireModel(t *testing.T) {
 		"case.suppressForNotifiers", "case.tagForNotifiers", "case.assertions",
 		"event.role", "event.source", "event.status", "event.labels", "event.delay",
 		"assertion.kind", "assertion.outcome", "assertion.equals",
+		"assertion.min", "assertion.max", "assertion.within", "assertion.match",
 	}
 	got := map[string]int{}
 	for _, field := range scenario.PublicContract().Fields {

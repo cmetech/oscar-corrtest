@@ -52,7 +52,7 @@ func (r *Runner) observe(ctx context.Context, run domain.Run, item compiler.Case
 			return caseResult{Name: item.Name, Code: item.Code}, err
 		}
 		last = snapshot
-		assertions, err := evaluateAssertions(item.Assertions, snapshot, shadow)
+		assertions, err := evaluateAssertions(item.Assertions, snapshot, shadow, injectedAt)
 		if err != nil {
 			return caseResult{Name: item.Name, Code: item.Code}, err
 		}
@@ -85,7 +85,7 @@ func (r *Runner) observe(ctx context.Context, run domain.Run, item compiler.Case
 				if err != nil {
 					return caseResult{Name: item.Name, Code: item.Code}, err
 				}
-				stableAssertions, evalErr := evaluateAssertions(item.Assertions, stable, shadow)
+				stableAssertions, evalErr := evaluateAssertions(item.Assertions, stable, shadow, injectedAt)
 				if evalErr != nil {
 					return caseResult{Name: item.Name, Code: item.Code}, evalErr
 				}
@@ -107,16 +107,16 @@ func (r *Runner) observe(ctx context.Context, run domain.Run, item compiler.Case
 			return caseResult{Name: item.Name, Code: item.Code}, err
 		}
 	}
-	assertions, err := evaluateAssertions(item.Assertions, last, shadow)
+	assertions, err := evaluateAssertions(item.Assertions, last, shadow, injectedAt)
 	if err != nil {
 		return caseResult{Name: item.Name, Code: item.Code}, err
 	}
 	if violation != nil {
-		assertions, _ := evaluateAssertions(item.Assertions, *violation, shadow)
+		assertions, _ := evaluateAssertions(item.Assertions, *violation, shadow, injectedAt)
 		return buildCaseResult(item, *violation, assertions, domain.VerdictFail, "a zero-count assertion was violated during its observation interval", injectedAt, r.opts.Now().UTC()), nil
 	}
 	if episodeGap != nil {
-		assertions, _ := evaluateAssertions(item.Assertions, *episodeGap, shadow)
+		assertions, _ := evaluateAssertions(item.Assertions, *episodeGap, shadow, injectedAt)
 		return buildCaseResult(item, *episodeGap, assertions, domain.VerdictInconclusive, "a source episode zero-count check lacked complete evidence during its observation interval", injectedAt, r.opts.Now().UTC()), nil
 	}
 	if !last.SourceReady || !last.AuditReady {
