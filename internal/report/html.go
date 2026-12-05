@@ -14,6 +14,29 @@ type htmlAssertion struct {
 	Kind, Explanation  string
 	Verdict            domain.Verdict
 	Expected, Observed int
+	Min, Max           *int
+	Latency, Actual    string
+}
+
+// Result mirrors the runner's wording: the count bound, then measured latency and the first wrong value.
+func (a htmlAssertion) Result() string {
+	expected := fmt.Sprintf("exactly %d", a.Expected)
+	switch {
+	case a.Min != nil && a.Max != nil:
+		expected = fmt.Sprintf("between %d and %d", *a.Min, *a.Max)
+	case a.Min != nil:
+		expected = fmt.Sprintf("at least %d", *a.Min)
+	case a.Max != nil:
+		expected = fmt.Sprintf("between 0 and %d", *a.Max)
+	}
+	text := fmt.Sprintf("expected %s, observed %d", expected, a.Observed)
+	if a.Latency != "" {
+		text += ", latency " + a.Latency
+	}
+	if a.Actual != "" {
+		text += ", actual " + a.Actual
+	}
+	return text
 }
 
 type htmlCase struct {
@@ -45,7 +68,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #c8cfdc;padding
 <dt>Harness</dt><dd>{{.Run.HarnessVersion}}</dd>{{if .Run.TerminalError}}<dt>Error</dt><dd>{{.Run.TerminalError}}</dd>{{end}}</dl>
 <h2>Cases</h2><table><thead><tr><th>Code</th><th>Case</th><th>Verdict</th><th>Duration</th><th>Assertions</th></tr></thead><tbody>
 {{range .Cases}}<tr><td>{{.Code}}</td><td>{{.Name}}{{if .Explanation}}<br>{{.Explanation}}{{end}}</td><td>{{.Verdict}}</td><td>{{.Duration}}</td><td>
-{{range .Assertions}}<div>{{.Kind}}: {{.Verdict}} (expected {{.Expected}}, observed {{.Observed}}){{if .Explanation}} - {{.Explanation}}{{end}}</div>{{end}}</td></tr>
+{{range .Assertions}}<div>{{.Kind}}: {{.Verdict}} ({{.Result}}){{if .Explanation}} - {{.Explanation}}{{end}}</div>{{end}}</td></tr>
 {{else}}<tr><td colspan="5">No case results recorded.</td></tr>{{end}}</tbody></table></body></html>
 `))
 

@@ -36,3 +36,21 @@ func TestHTMLRejectsInvalidReport_AC1(t *testing.T) {
 		t.Fatal("expected invalid canonical report to fail")
 	}
 }
+
+func TestHTMLShowsRangeLatencyAndActualFromAssertions(t *testing.T) {
+	run := domain.Run{ID: "crt_02", Status: domain.RunCompleted, Verdict: domain.VerdictFail, CanonicalReportJSON: []byte(`{"cases":[{"name":"c","code":"C1","verdict":"FAIL","assertions":[
+		{"kind":"audit-count","min":2,"max":5,"observed":6,"verdict":"FAIL"},
+		{"kind":"parent-link-count","min":1,"observed":1,"latency":"3.2s","verdict":"PASS"},
+		{"kind":"synthetic-alert-count","expected":1,"observed":1,"actual":"severity=minor","verdict":"FAIL"},
+		{"kind":"audit-count","expected":0,"observed":0,"verdict":"PASS"}]}]}`)}
+	page, err := HTML(run, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(page)
+	for _, want := range []string{"expected between 2 and 5, observed 6", "expected at least 1, observed 1, latency 3.2s", "expected exactly 1, observed 1, actual severity=minor", "expected exactly 0, observed 0"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("report lacks %q", want)
+		}
+	}
+}
