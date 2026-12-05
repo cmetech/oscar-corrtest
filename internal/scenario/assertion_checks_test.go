@@ -75,3 +75,13 @@ func TestExistingExactCountScenariosEncodeUnchanged(t *testing.T) {
 		t.Fatalf("legacy encoding changed:\n%s", encoded)
 	}
 }
+
+func TestDecodeCompilesMatchRegexOnce(t *testing.T) {
+	document, err := scenario.Decode(strings.NewReader(withPositiveAssertion(`      - {kind: synthetic-alert-count, equals: 1, match: {field: status, regex: "^fir"}}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := document.Cases[0].Assertions[0].Match; m.Pattern == nil || !m.Matches("firing") || m.Matches("resolved") {
+		t.Fatalf("match=%+v", m)
+	}
+}

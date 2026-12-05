@@ -166,11 +166,13 @@ assertions:
   - {kind: parent-link-count, outcome: enriched, min: 1, match: {field: labels.oscar_correlation_role, regex: "^child$"}}
 ```
 
-- `min`/`max` pass a count inside the inclusive range. `max: 0` waits out the
-  full window, like `equals: 0`.
+- `min`/`max` pass a count inside the inclusive range. Any `max` waits out the
+  full window so a late over-count is caught; `min` alone may pass early.
 - `within` fails when no record was counted or the earliest one arrived later
   than the limit after the first stimulus was accepted. The result records the
-  measured `latency`.
+  measured `latency`. The start is CorrTest's clock and the record time is
+  OSCAR's `createdAt`, so clock skew between the two hosts shifts the latency;
+  keep them NTP-synced and leave headroom in the limit.
 - `match` fails when any counted record's field differs; the result records the
   first `actual` value. A missing field compares as the empty string. There is
   no expression language.

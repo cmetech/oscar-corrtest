@@ -58,7 +58,7 @@ func (r *Runner) observe(ctx context.Context, run domain.Run, item compiler.Case
 		}
 		if fullWindow && episodeGap == nil {
 			for _, assertion := range assertions {
-				if assertion.Kind == "source-episode-state-count" && assertion.Expected == 0 && assertion.Verdict == domain.VerdictInconclusive {
+				if assertion.Kind == "source-episode-state-count" && assertion.zeroCount() && assertion.Verdict == domain.VerdictInconclusive {
 					copy := snapshot
 					episodeGap = &copy
 					break
@@ -67,7 +67,7 @@ func (r *Runner) observe(ctx context.Context, run domain.Run, item compiler.Case
 		}
 		if fullWindow && violation == nil {
 			for _, assertion := range assertions {
-				if (checkpoint || assertion.Kind == "source-episode-state-count") && assertion.Expected == 0 && assertion.Verdict == domain.VerdictFail {
+				if (checkpoint || assertion.Kind == "source-episode-state-count") && assertion.zeroCount() && assertion.Verdict == domain.VerdictFail {
 					copy := snapshot
 					violation = &copy
 					break

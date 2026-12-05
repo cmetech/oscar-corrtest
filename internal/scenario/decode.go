@@ -462,6 +462,13 @@ func decodeAssertions(name string, wire []wireAssertion) ([]Assertion, error) {
 			outcome = *assertion.Outcome
 		}
 		converted := Assertion{Kind: assertion.Kind, Outcome: outcome, Min: assertion.Min, Max: assertion.Max, Match: assertion.Match}
+		if match := converted.Match; match != nil && match.Regex != "" {
+			pattern, err := regexp.Compile(match.Regex)
+			if err != nil {
+				return nil, fmt.Errorf("case %q assertion match regex is invalid", name)
+			}
+			match.Pattern = pattern
+		}
 		if assertion.Equals != nil {
 			converted.Equals = *assertion.Equals
 		}

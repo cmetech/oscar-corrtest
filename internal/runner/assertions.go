@@ -2,7 +2,6 @@ package runner
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
 
@@ -116,6 +115,14 @@ func childLink(audit oscar.AuditRecord) bool {
 	return audit.ParentFingerprint != "" && audit.ParentFingerprint != audit.AlertFingerprint
 }
 
+// zeroCount reports an upper bound of zero, the only count a single early poll can violate.
+func (r assertionResult) zeroCount() bool {
+	if r.Max != nil {
+		return *r.Max == 0
+	}
+	return r.Min == nil && r.Expected == 0
+}
+
 func assertionsPass(results []assertionResult) bool {
 	if len(results) == 0 {
 		return false
@@ -138,7 +145,7 @@ func assertionsPass(results []assertionResult) bool {
 
 func requiresFullWindow(assertions []scenario.Assertion) bool {
 	for _, assertion := range assertions {
-		if _, high := assertion.Bounds(); high == 0 {
+		if _, high := assertion.Bounds(); high == 0 || assertion.Max != nil {
 			return true
 		}
 	}
@@ -199,11 +206,9 @@ func checkLatency(result *assertionResult, limit time.Duration, records []record
 }
 
 func checkMatch(result *assertionResult, match scenario.FieldMatch, records []record) {
-	// The decoder already compiled the regex; an empty regex is never used.
-	pattern := regexp.MustCompile(match.Regex)
 	for _, row := range records {
 		actual := row.value(match.Field)
-		if match.Regex == "" && actual == match.Equals || match.Regex != "" && pattern.MatchString(actual) {
+		if match.Matches(actual) {
 			continue
 		}
 		result.Verdict = domain.VerdictFail

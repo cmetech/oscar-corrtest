@@ -280,3 +280,29 @@ func TestTerminalSourceEpisodeZeroRetainsObservedViolation(t *testing.T) {
 		t.Fatalf("transient terminal violation verdict=%s", stored.Verdict)
 	}
 }
+
+// A ranged episode count is not a zero-count check: an early 0 in a full-window
+// case must not be captured as a violation when the episode lands later.
+func TestRangedSourceEpisodeIsNotAZeroCountViolation(t *testing.T) {
+	db := openDatabase(t)
+	run := newRun()
+	if err := db.CreateRun(context.Background(), run); err != nil {
+		t.Fatal(err)
+	}
+	low, high := 1, 11
+	doc := episodeScenario()
+	doc.Cases[0].Checkpoints = nil
+	doc.Cases[0].Assertions = []scenario.Assertion{{Kind: "source-episode-state-count", Outcome: "firing", Min: &low, Max: &high}}
+	plan, err := compiler.Compile(run, doc, compiler.Capabilities{PipelineMode: "phase_a_audit_only"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := &episodeHistoryAPI{mode: "terminal transient", checkpointAPI: &checkpointAPI{Model: testoscar.NewModel(time.Date(2026, 10, 13, 12, 0, 0, 0, time.UTC))}}
+	if err := runner.New(db, api, runner.Options{Now: api.Now, Sleep: api.Sleep, PollInterval: time.Second, ObservationWindow: 30 * time.Second}).Execute(context.Background(), run, plan, runner.CapabilitySnapshot{Ready: true, LabelsSurvived: true, PipelineMode: "phase_a_audit_only"}); err != nil {
+		t.Fatal(err)
+	}
+	stored, _ := db.GetRun(context.Background(), run.ID)
+	if stored.Verdict != domain.VerdictPass {
+		t.Fatalf("ranged episode verdict=%s", stored.Verdict)
+	}
+}

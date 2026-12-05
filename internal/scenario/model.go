@@ -1,7 +1,10 @@
 // Package scenario defines declarative, network-free correlation test inputs.
 package scenario
 
-import "time"
+import (
+	"regexp"
+	"time"
+)
 
 // Scenario is a closed, typed correlation scenario compiled before target mutation.
 type Scenario struct {
@@ -67,6 +70,23 @@ type FieldMatch struct {
 	Field  string `json:"field" yaml:"field"`
 	Equals string `json:"equals,omitempty" yaml:"equals,omitempty"`
 	Regex  string `json:"regex,omitempty" yaml:"regex,omitempty"`
+	// Pattern caches the compiled Regex; the decoder sets it.
+	Pattern *regexp.Regexp `json:"-" yaml:"-"`
+}
+
+// Matches compares one actual value. An invalid regex never matches.
+func (m FieldMatch) Matches(actual string) bool {
+	if m.Regex == "" {
+		return actual == m.Equals
+	}
+	pattern := m.Pattern
+	if pattern == nil {
+		var err error
+		if pattern, err = regexp.Compile(m.Regex); err != nil {
+			return false
+		}
+	}
+	return pattern.MatchString(actual)
 }
 
 // Ranged reports whether the assertion uses min/max instead of an exact count.

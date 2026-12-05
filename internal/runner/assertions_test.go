@@ -55,7 +55,8 @@ func TestRangeCount(t *testing.T) {
 			t.Errorf("%s: %+v %v", name, results, err)
 		}
 	}
-	if !requiresFullWindow([]scenario.Assertion{{Kind: "synthetic-alert-count", Max: intp(0)}}) || requiresFullWindow([]scenario.Assertion{{Kind: "synthetic-alert-count", Min: intp(0), Max: intp(2)}}) {
+	// Any max waits out the window so a late over-count is caught; min alone may pass early.
+	if !requiresFullWindow([]scenario.Assertion{{Kind: "synthetic-alert-count", Max: intp(0)}}) || !requiresFullWindow([]scenario.Assertion{{Kind: "synthetic-alert-count", Min: intp(0), Max: intp(2)}}) || requiresFullWindow([]scenario.Assertion{{Kind: "synthetic-alert-count", Min: intp(1)}}) {
 		t.Error("full-window rule must follow the upper bound")
 	}
 }
@@ -97,5 +98,13 @@ func TestFieldMatchRecordsActualValue(t *testing.T) {
 	results, _ := evaluateAssertions([]scenario.Assertion{{Kind: "audit-count", Outcome: "enriched", Equals: 1, Match: &scenario.FieldMatch{Field: "labels.oscar_correlation_role", Equals: "child"}}}, observationSnapshot{Audits: audits}, false, time.Time{})
 	if results[0].Verdict != domain.VerdictFail || results[0].Actual != "parent" {
 		t.Errorf("audit label: %+v", results[0])
+	}
+}
+
+func TestFieldMatchBadProgrammaticRegexFailsWithoutPanic(t *testing.T) {
+	parents := []oscar.HistoryRecord{{Status: "firing"}}
+	results, _ := evaluateAssertions([]scenario.Assertion{{Kind: "synthetic-alert-count", Equals: 1, Match: &scenario.FieldMatch{Field: "status", Regex: "("}}}, observationSnapshot{Parents: parents}, false, time.Time{})
+	if results[0].Verdict != domain.VerdictFail {
+		t.Errorf("bad regex: %+v", results[0])
 	}
 }
