@@ -36,7 +36,7 @@ func (r *Runtime) ExecuteOwnedExistingFeed(ctx context.Context, plan runner.Owne
 	if err != nil {
 		return domain.Run{}, err
 	}
-	run, err := r.history.CreateRun(ctx, history.ID, "", r.version)
+	run, err := r.createReservedRun(ctx, history.ID, "")
 	if err != nil {
 		return domain.Run{}, err
 	}

@@ -252,13 +252,29 @@ func (r *run) withRevision(ctx context.Context, nid, action string, op func(rev 
 // startLane starts the remote baseline lane at T0.
 func (r *run) startLane(ctx context.Context) error {
 	stable := context.WithoutCancel(ctx)
+	// The worker boot is recorded durably before the Start can leave, so
+	// recovery always knows a Start may exist and which boot may hold it.
+	info, err := r.e.d.Worker.Info(ctx)
+	if err != nil {
+		return fmt.Errorf("worker info: %w", err)
+	}
+	if info.BootID == "" {
+		return errors.New("worker reports no boot identity; redeploy the worker with this CorrTest version")
+	}
+	if err := r.store().AppendCampaignEvent(stable, r.id, dispatchEvent, "info", "worker dispatch recorded",
+		mustJSON(dispatchRecord{LaneID: r.laneID, WorkerBootID: info.BootID}), r.now()); err != nil {
+		return fmt.Errorf("record worker dispatch: %w", err)
+	}
+	t0 := r.now()
+	if err := r.store().AppendCampaignEvent(stable, r.id, "campaign.t0", "info", "campaign T0", mustJSON(map[string]time.Time{"T0": t0}), t0); err != nil {
+		return fmt.Errorf("record T0: %w", err)
+	}
 	r.monoStart = time.Now()
-	r.t0 = r.now()
+	r.t0 = t0
 	r.lastHeartbeat = r.t0
-	r.event(stable, "campaign.t0", "info", "campaign T0", map[string]time.Time{"T0": r.t0})
 	params, _ := json.Marshal(workerapi.BaselineParams{TargetURL: r.e.d.IngestURL, Seed: r.s.Seed, Baseline: r.s.Baseline,
 		Duration: r.s.Phase("drain").Start, StartAt: r.t0})
-	_, err := r.e.d.Worker.Start(ctx, workerapi.LaneSpec{ID: r.laneID, CampaignID: r.id, Kind: "baseline", Params: params})
+	_, err = r.e.d.Worker.Start(ctx, workerapi.LaneSpec{ID: r.laneID, CampaignID: r.id, Kind: "baseline", Params: params, ExpectedBootID: info.BootID})
 	return err
 }
 

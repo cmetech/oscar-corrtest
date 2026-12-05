@@ -15,6 +15,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/cmetech/oscar-corrtest/internal/campaign/score"
@@ -158,6 +159,10 @@ func (a *App) runCampaign(ctx context.Context, args []string) int {
 }
 
 func (a *App) campaignFail(name string, err error) int {
+	if errors.Is(err, syscall.ECONNREFUSED) {
+		fmt.Fprintf(a.stderr, "%s: %s (%v)\n", name, serviceNotRunning, err)
+		return 1
+	}
 	fmt.Fprintf(a.stderr, "%s: %v\n", name, err)
 	var f *apiFailure
 	if errors.As(err, &f) && f.status == http.StatusConflict {

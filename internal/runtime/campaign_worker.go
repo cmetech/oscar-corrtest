@@ -45,6 +45,14 @@ func (s workerStore) LaneLedger(ctx context.Context, id string) ([]domain.LaneRo
 	return s.db.LaneLedger(ctx, id)
 }
 
+func (s workerStore) RecordLaneTarget(ctx context.Context, laneID, host, bootID string, at time.Time) error {
+	return s.db.RecordLaneTarget(ctx, laneID, host, bootID, at)
+}
+
+func (s workerStore) LaneTarget(ctx context.Context, laneID string) (string, bool, error) {
+	return s.db.LaneTarget(ctx, laneID)
+}
+
 func (r *Runtime) workerMgr() (*worker.Manager, error) {
 	if r.worker == nil {
 		return nil, errWorkerOff
@@ -85,6 +93,15 @@ func (r *Runtime) Stop(ctx context.Context, id string) (workerapi.LaneStatus, er
 		return workerapi.LaneStatus{}, err
 	}
 	return m.Status(ctx, id)
+}
+
+// Fence stops a lane and refuses later Starts for it in this worker boot.
+func (r *Runtime) Fence(ctx context.Context, id string) (workerapi.FenceResult, error) {
+	m, err := r.workerMgr()
+	if err != nil {
+		return workerapi.FenceResult{}, err
+	}
+	return m.Fence(ctx, id)
 }
 
 func (r *Runtime) ResolveAll(ctx context.Context, id string) (workerapi.ResolveResult, error) {

@@ -101,6 +101,7 @@ type Runtime struct {
 	campaignActive atomic.Bool
 	campaignID     string // guarded by activeMu
 	campaignCancel context.CancelFunc
+	recoveryRetry  time.Duration // between unconfirmed campaign recoveries
 }
 
 // Options supplies process-scoped application dependencies.
@@ -162,7 +163,7 @@ func OpenWithOptions(ctx context.Context, settings config.Settings, info version
 	result := &Runtime{
 		settings: settings, stateLock: stateLock, database: database, history: service, artifacts: artifacts,
 		readiness: Readiness{Ready: database.Ready() == nil, DatabasePath: databasePath}, version: info.Version, getenv: getenv, logger: logger, logs: options.Logs, operations: options.Operations, rootCtx: ctx, campaignEngine: options.CampaignEngine,
-		active: make(map[string]context.CancelFunc),
+		active: make(map[string]context.CancelFunc), recoveryRetry: time.Minute,
 	}
 	if readyErr := database.Ready(); readyErr != nil {
 		result.readiness.Error = readyErr.Error()
@@ -246,17 +247,19 @@ func (r *Runtime) ExecuteBuiltin(ctx context.Context, targetID, pattern, pipelin
 	if err != nil {
 		return domain.Run{}, err
 	}
-	run, err := r.history.CreateRun(ctx, targetID, "", r.version)
+	run, err := r.createReservedRun(ctx, targetID, "")
 	if err != nil {
 		return domain.Run{}, err
 	}
 	document, capabilities, notifierWarning := r.builtinForTarget(ctx, target, pattern, pipelineMode)
 	plan, err := compiler.Compile(run, document, capabilities)
 	if err != nil {
+		r.abandonRun(run, err)
 		return run, err
 	}
 	client, err := r.newOSCARClient(target, plan.InputPath)
 	if err != nil {
+		r.abandonRun(run, err)
 		return run, err
 	}
 	diagnostic := r.diagnose(ctx, client, target, run, plan, pipelineMode)
@@ -281,27 +284,36 @@ func (r *Runtime) ExecuteScenario(ctx context.Context, targetID string, document
 
 // executeScenarioLocked is ExecuteScenario's body; callers hold runMu and have passed the
 // gate, or are the active campaign (which may run several at once).
-func (r *Runtime) executeScenarioLocked(ctx context.Context, targetID string, document scenario.Scenario, pipelineMode string, notify bool) (domain.Run, error) {
+// standalone is false only for the active campaign: its reservation covers
+// its runs and it posts its own notification line.
+func (r *Runtime) executeScenarioLocked(ctx context.Context, targetID string, document scenario.Scenario, pipelineMode string, standalone bool) (domain.Run, error) {
 	target, err := r.GetTarget(ctx, targetID)
 	if err != nil {
 		return domain.Run{}, err
 	}
-	run, err := r.history.CreateRun(ctx, targetID, "", r.version)
+	var run domain.Run
+	if standalone {
+		run, err = r.createReservedRun(ctx, targetID, "")
+	} else {
+		run, err = r.history.CreateRun(ctx, targetID, "", r.version)
+	}
 	if err != nil {
 		return domain.Run{}, err
 	}
 	notifiers, notifierWarning := r.targetNotifiers(ctx, target, document)
 	plan, err := compiler.Compile(run, document, compiler.Capabilities{PipelineMode: pipelineMode, Notifiers: notifiers})
 	if err != nil {
+		r.abandonRun(run, err)
 		return run, err
 	}
 	client, err := r.newOSCARClient(target, plan.InputPath)
 	if err != nil {
+		r.abandonRun(run, err)
 		return run, err
 	}
 	diagnostic := r.diagnose(ctx, client, target, run, plan, pipelineMode)
 	diagnostic.NotifierWarning = notifierWarning
-	executeErr := r.executePlan(ctx, client, run, plan, diagnostic.snapshot(), notify)
+	executeErr := r.executePlan(ctx, client, run, plan, diagnostic.snapshot(), standalone)
 	stored, getErr := r.GetRun(context.Background(), run.ID)
 	if getErr != nil {
 		return run, getErr
@@ -333,6 +345,7 @@ func (r *Runtime) StartBuiltin(ctx context.Context, targetID, pattern, pipelineM
 	document, capabilities, notifierWarning := r.builtinForTarget(ctx, target, pattern, pipelineMode)
 	plan, err := compiler.Compile(run, document, capabilities)
 	if err != nil {
+		r.abandonRun(run, err)
 		release()
 		return domain.Run{}, err
 	}
@@ -361,6 +374,12 @@ func (r *Runtime) StartSavedScenario(ctx context.Context, targetID, scenarioID, 
 	return r.startScenario(ctx, targetID, scenarioID, document, pipelineMode)
 }
 
+// StartScenario starts a strict custom document in the background, as the UI
+// and the service API do.
+func (r *Runtime) StartScenario(ctx context.Context, targetID string, document scenario.Scenario, pipelineMode string) (domain.Run, error) {
+	return r.startScenario(ctx, targetID, "", document, pipelineMode)
+}
+
 func (r *Runtime) startScenario(ctx context.Context, targetID, scenarioID string, document scenario.Scenario, pipelineMode string) (domain.Run, error) {
 	if r.campaignActive.Load() {
 		return domain.Run{}, ErrCampaignActive
@@ -384,6 +403,7 @@ func (r *Runtime) startScenario(ctx context.Context, targetID, scenarioID string
 	notifiers, notifierWarning := r.targetNotifiers(ctx, target, document)
 	plan, err := compiler.Compile(run, document, compiler.Capabilities{PipelineMode: pipelineMode, Notifiers: notifiers})
 	if err != nil {
+		r.abandonRun(run, err)
 		release()
 		return domain.Run{}, err
 	}
@@ -975,7 +995,7 @@ func (r *Runtime) createRegisteredRun(ctx context.Context, targetID, scenarioID 
 	if r.campaignActive.Load() {
 		return domain.Run{}, nil, nil, ErrCampaignActive
 	}
-	run, err := r.history.CreateRun(ctx, targetID, scenarioID, r.version)
+	run, err := r.createReservedRun(ctx, targetID, scenarioID)
 	if err != nil {
 		return domain.Run{}, nil, nil, err
 	}

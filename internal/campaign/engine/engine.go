@@ -57,10 +57,15 @@ type Store interface {
 	CampaignRuns(ctx context.Context, campaignID string) ([]domain.CampaignRunLink, error)
 	CompleteCampaign(ctx context.Context, id string, v domain.Verdict, cleanup domain.CleanupStatus, comparable bool, scorecard, report json.RawMessage, at time.Time) error
 	SetCampaignCleanup(ctx context.Context, id string, cleanup domain.CleanupStatus, at time.Time, summary string) error
+	MarkCampaignCleanupUnknown(ctx context.Context, id string, at time.Time, why string) error
 }
 
 // Worker is the controller's view of the remote worker (*workerclient.Client).
 type Worker interface {
+	// Info reports the worker boot identity recorded before dispatch.
+	Info(ctx context.Context) (workerapi.Info, error)
+	// Fence stops a lane and refuses later Starts for it in the worker's boot.
+	Fence(ctx context.Context, id string) (workerapi.FenceResult, error)
 	Start(ctx context.Context, s workerapi.LaneSpec) (workerapi.LaneStatus, error)
 	Heartbeat(ctx context.Context, id string) (workerapi.LaneStatus, error)
 	Status(ctx context.Context, id string) (workerapi.LaneStatus, error)
@@ -173,6 +178,9 @@ type Engine struct {
 }
 
 var _ runtime.CampaignEngine = (*Engine)(nil)
+
+// CampaignTargetID is the target this engine's campaigns reserve.
+func (e *Engine) CampaignTargetID() string { return e.d.TargetID }
 
 // New returns an engine. clock drives every phase, cadence and timestamp.
 func New(d Deps, clock lane.Clock) *Engine {
@@ -305,6 +313,10 @@ func (e *Engine) runCampaign(ctx context.Context, id string, o runtime.CampaignO
 	if err := e.d.Store.AppendCampaignEvent(stable, id, scenarioEvent, "info", "campaign scenario recorded", sc, r.now()); err != nil {
 		return err
 	}
+	if err := e.d.Store.AppendCampaignEvent(stable, id, bindingEvent, "info", "campaign target binding recorded",
+		mustJSON(targetBinding{TargetID: e.d.TargetID, IngestURL: e.d.IngestURL}), r.now()); err != nil {
+		return err
+	}
 
 	pctx := context.WithValue(context.WithValue(ctx, campaignIDKey{}, id), skipLanesKey{}, o.SkipLanes)
 	results := e.d.Precheck(pctx, o.Scenario)
@@ -342,6 +354,8 @@ func (e *Engine) runCampaign(ctx context.Context, id string, o runtime.CampaignO
 const (
 	scenarioEvent = "campaign.scenario"
 	precheckEvent = "campaign.precheck"
+	bindingEvent  = "campaign.binding"
+	dispatchEvent = "campaign.dispatch"
 )
 
 // Recover drains and cleans up an interrupted campaign with verdict
@@ -390,6 +404,20 @@ func (e *Engine) recoverCampaign(ctx context.Context, id string) error {
 		return err // never guess "no traffic" from an unreadable event log
 	}
 	t0, ok := r.recordedT0(ctx)
+	boot, dispatched, err := r.recordedDispatch(ctx)
+	if err != nil {
+		return err
+	}
+	// A dispatch record or T0 means a Start may have reached the worker: tear
+	// nothing down until the worker proves the lane stopped (AC-4, AC-4a).
+	if dispatched || ok {
+		if err := r.confirmLaneStopped(ctx, boot); err != nil {
+			return r.unconfirmed(ctx, "worker shutdown unconfirmed: "+err.Error())
+		}
+	}
+	if err := r.checkBinding(ctx); err != nil {
+		return r.unconfirmed(ctx, err.Error())
+	}
 	if !ok {
 		return r.finishAfterDrain(ctx, domain.VerdictInconclusive, "no traffic: interrupted before the lane started")
 	}

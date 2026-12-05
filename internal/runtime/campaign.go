@@ -29,6 +29,11 @@ var ErrCampaignNotFound = errors.New("campaign not found")
 
 var ErrCampaignWorkload = errors.New("invalid effective native workload")
 
+// ErrRecoveryUnconfirmed is returned by CampaignEngine.Recover when it could not
+// prove the worker lane stopped or the target binding holds; the campaign stays
+// unfinished with cleanup UNKNOWN and recovery is retried.
+var ErrRecoveryUnconfirmed = errors.New("campaign recovery unconfirmed")
+
 var ErrCampaignProvenance = errors.New("invalid campaign provenance")
 
 // CampaignEngine executes and recovers campaigns. The real engine arrives in a later task.
@@ -122,9 +127,12 @@ func (r *Runtime) StartCampaign(ctx context.Context, o CampaignOptions) (domain.
 		cancel()
 		return domain.Campaign{}, err
 	}
-	if err := r.database.CreateCampaign(ctx, c); err != nil {
+	if err := r.database.CreateCampaignReserved(ctx, c, r.campaignTargetID()); err != nil {
 		cancel()
 		r.releaseCampaign()
+		if errors.Is(err, storage.ErrTargetReserved) {
+			return domain.Campaign{}, fmt.Errorf("%w: %w", ErrCampaignActive, err)
+		}
 		return domain.Campaign{}, err
 	}
 	detail, _ := json.Marshal(domain.CampaignRecordedOptions{
@@ -282,13 +290,90 @@ func (r *Runtime) recoverCampaigns(ctx context.Context) error {
 	go func() {
 		defer cancel()
 		defer r.releaseCampaign()
-		for _, c := range pending {
-			if err := r.campaignEngine.Recover(recoverCtx, c.ID); err != nil {
-				r.logger.Error("campaign recovery failed", "campaign_id", c.ID, "error", err)
+		// A recovery that could not prove the worker lane stopped keeps its
+		// target reserved and is retried until it can (AC-4a).
+		for {
+			var retry []domain.Campaign
+			for _, c := range pending {
+				err := r.campaignEngine.Recover(recoverCtx, c.ID)
+				switch {
+				case errors.Is(err, ErrRecoveryUnconfirmed):
+					r.logger.Warn("campaign recovery unconfirmed; target stays reserved, retrying", "campaign_id", c.ID, "error", err)
+					retry = append(retry, c)
+				case err != nil:
+					r.logger.Error("campaign recovery failed", "campaign_id", c.ID, "error", err)
+				}
+			}
+			if pending = retry; len(pending) == 0 {
+				return
+			}
+			select {
+			case <-recoverCtx.Done():
+				return
+			case <-time.After(r.recoveryRetry):
 			}
 		}
 	}()
 	return nil
+}
+
+// CampaignTargeter is implemented by an engine bound to one target.
+type CampaignTargeter interface {
+	CampaignTargetID() string
+}
+
+// campaignTargetID is the target a campaign reserves: the engine's.
+func (r *Runtime) campaignTargetID() string {
+	if t, ok := r.campaignEngine.(CampaignTargeter); ok {
+		return t.CampaignTargetID()
+	}
+	return ""
+}
+
+// createReservedRun creates a correlation run row and its target reservation,
+// shared with other correlation runs and refused while a campaign holds the
+// target, until the run's cleanup is verified (AC-4f).
+func (r *Runtime) createReservedRun(ctx context.Context, targetID, scenarioID string) (domain.Run, error) {
+	run, err := r.history.NewRun(targetID, scenarioID, r.version)
+	if err != nil {
+		return domain.Run{}, err
+	}
+	// Runs share targets, so a conflict means a campaign holds it.
+	if err := r.database.CreateRunReserved(ctx, run); errors.Is(err, storage.ErrTargetReserved) {
+		return domain.Run{}, fmt.Errorf("%w: target %s: %v", ErrCampaignActive, targetID, err)
+	} else if err != nil {
+		return domain.Run{}, err
+	}
+	return run, nil
+}
+
+// abandonRun ends a reserved run that failed before any target activity, so
+// it neither stays QUEUED nor keeps its reservation.
+func (r *Runtime) abandonRun(run domain.Run, cause error) {
+	if err := r.database.AbandonQueuedRun(context.Background(), run.ID, time.Now().UTC(), cause.Error()); err != nil {
+		r.logger.Error("abandon queued run failed", "run_id", run.ID, "error", err)
+	}
+}
+
+// PendingRecovery explains why a standalone CLI run must not start on
+// targetID: a reservation held on it, or any unfinished campaign (legacy rows
+// carry no target) (AC-6). Empty means none.
+func (r *Runtime) PendingRecovery(ctx context.Context, targetID string) (string, error) {
+	held, err := r.database.TargetReservations(ctx, targetID)
+	if err != nil {
+		return "", err
+	}
+	if len(held) > 0 {
+		return fmt.Sprintf("target %s is reserved by %s %s until its cleanup is verified", targetID, held[0].Kind, held[0].OwnerID), nil
+	}
+	open, err := r.database.InterruptedCampaigns(ctx)
+	if err != nil {
+		return "", err
+	}
+	if len(open) > 0 {
+		return fmt.Sprintf("campaign %s is %s and awaits recovery by the CorrTest service", open[0].ID, open[0].Status), nil
+	}
+	return "", nil
 }
 
 // CampaignCleaner is implemented by an engine that can re-run cleanup for a

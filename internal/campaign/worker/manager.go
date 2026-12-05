@@ -10,6 +10,8 @@ package worker
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,6 +35,10 @@ const ingestPath = "/ext/alertmanager/api/v2/alerts"
 type Store interface {
 	lane.Ledger
 	LaneLedger(ctx context.Context, laneID string) ([]domain.LaneRow, error)
+	// RecordLaneTarget and LaneTarget bind a lane to the target host it was
+	// admitted against; ok is false for a lane recorded before OSC-493.
+	RecordLaneTarget(ctx context.Context, laneID, targetHost, bootID string, at time.Time) error
+	LaneTarget(ctx context.Context, laneID string) (host string, ok bool, err error)
 }
 
 type laneState struct {
@@ -54,14 +60,22 @@ type Manager struct {
 	newSender func() (lane.Sender, error)
 	tick      time.Duration
 
+	bootID string // fresh per Manager: a worker restart changes it
+
 	resolveMu sync.Mutex // serializes ResolveAll
 	mu        sync.Mutex
 	lanes     map[string]*laneState
 	running   string
+	fenced    map[string]bool // lane ids recovery fenced in this boot; guarded by mu
+
+	beforeAdmit func() // test hook: runs after validation, before the admission lock
 }
 
 func NewManager(store Store, target domain.Target, clock lane.Clock, heartbeatTimeout time.Duration) *Manager {
-	m := &Manager{store: store, target: target, clock: clock, timeout: heartbeatTimeout, tick: time.Second, lanes: map[string]*laneState{}}
+	var raw [16]byte
+	_, _ = rand.Read(raw[:]) // crypto/rand never fails on supported platforms
+	m := &Manager{store: store, target: target, clock: clock, timeout: heartbeatTimeout, tick: time.Second, lanes: map[string]*laneState{},
+		fenced: map[string]bool{}, bootID: hex.EncodeToString(raw[:])}
 	m.newSender = func() (lane.Sender, error) {
 		u, err := m.ingestURL()
 		if err != nil {
@@ -94,8 +108,11 @@ func (m *Manager) ingestURL() (string, error) {
 
 func (m *Manager) Info(context.Context) workerapi.Info {
 	free, _ := diskfree.Bytes(".") // 0 = unknown; the pre-check treats that as a failure
-	return workerapi.Info{Version: version.Current().Version, Now: m.clock.Now().UTC(), DiskFreeBytes: free}
+	return workerapi.Info{Version: version.Current().Version, BootID: m.bootID, Now: m.clock.Now().UTC(), DiskFreeBytes: free}
 }
+
+// BootID is this worker boot's identity.
+func (m *Manager) BootID() string { return m.bootID }
 
 func hostOf(raw string) (string, error) {
 	u, err := url.Parse(raw)
@@ -135,13 +152,32 @@ func (m *Manager) Start(ctx context.Context, s workerapi.LaneSpec) (workerapi.La
 	} else if len(rows) > 0 {
 		return workerapi.LaneStatus{}, fmt.Errorf("%w: lane %s already has %d ledger rows; use a new campaign id", workerapi.ErrLaneExists, s.ID, len(rows))
 	}
+	if m.beforeAdmit != nil {
+		m.beforeAdmit()
+	}
+	// Boot and fence checks share the admission lock with Fence, so a fence
+	// either precedes admission (refused here) or waits for the lane to end.
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if s.ExpectedBootID != m.bootID {
+		return workerapi.LaneStatus{}, fmt.Errorf("%w: start addressed to boot %q, this worker is boot %q", workerapi.ErrBootMismatch, s.ExpectedBootID, m.bootID)
+	}
+	if m.fenced[s.ID] {
+		return workerapi.LaneStatus{}, fmt.Errorf("%w: %s was fenced by recovery in this boot", workerapi.ErrLaneFenced, s.ID)
+	}
 	if m.running != "" {
 		return workerapi.LaneStatus{}, fmt.Errorf("%w: lane %s is running", workerapi.ErrLaneExists, m.running)
 	}
 	if _, ok := m.lanes[s.ID]; ok {
 		return workerapi.LaneStatus{}, fmt.Errorf("%w: %s", workerapi.ErrLaneExists, s.ID)
+	}
+	if got, ok, err := m.store.LaneTarget(ctx, s.ID); err != nil {
+		return workerapi.LaneStatus{}, err
+	} else if ok && got != want {
+		return workerapi.LaneStatus{}, fmt.Errorf("%w: lane %s is bound to %q", workerapi.ErrTargetMismatch, s.ID, got)
+	}
+	if err := m.store.RecordLaneTarget(ctx, s.ID, want, m.bootID, m.clock.Now().UTC()); err != nil {
+		return workerapi.LaneStatus{}, err
 	}
 	start := p.StartAt
 	if start.IsZero() {
@@ -274,6 +310,35 @@ func (m *Manager) Stop(ctx context.Context, id string) error {
 	}
 }
 
+// Fence is recovery's shutdown proof. Under the admission lock it records that
+// no later Start for id is admitted in this boot and cancels the lane if it
+// runs; it returns only after the lane's goroutine has finished, so a lane
+// admitted before the fence is no longer sending when it acknowledges.
+func (m *Manager) Fence(ctx context.Context, id string) (workerapi.FenceResult, error) {
+	m.mu.Lock()
+	m.fenced[id] = true
+	ls := m.lanes[id]
+	if ls != nil && ls.status.State == "running" {
+		ls.status.State = "stopped"
+		ls.stopped = true
+	}
+	m.mu.Unlock()
+	res := workerapi.FenceResult{LaneID: id, BootID: m.bootID, Fenced: true, State: "absent"}
+	if ls == nil {
+		return res, nil
+	}
+	ls.cancel()
+	select {
+	case <-ls.done:
+	case <-ctx.Done():
+		return workerapi.FenceResult{}, ctx.Err()
+	}
+	m.mu.Lock()
+	res.State = ls.status.State
+	m.mu.Unlock()
+	return res, nil
+}
+
 // ResolveAll resolves every firing that was attempted and not missed (intent
 // present, so a timed-out send that reached OSCAR counts) whose identity has no
 // later accepted resolve. It derives this from the ledger alone (rows are in seq
@@ -298,6 +363,13 @@ func (m *Manager) ResolveAll(ctx context.Context, id string) (workerapi.ResolveR
 	m.mu.Unlock()
 	if ls != nil {
 		<-ls.done
+	}
+	if want, err := hostOf(m.target.BaseURL); err != nil {
+		return res, err
+	} else if got, ok, err := m.store.LaneTarget(ctx, id); err != nil {
+		return res, err
+	} else if ok && got != want {
+		return res, fmt.Errorf("%w: lane %s was started against %q, this worker targets %q", workerapi.ErrTargetMismatch, id, got, want)
 	}
 	rows, err := m.store.LaneLedger(ctx, id)
 	if err != nil {

@@ -161,6 +161,12 @@ func apiErr(status int, raw []byte) error {
 		ae.sentinel = workerapi.ErrLaneNotFound
 	case "lane_exists":
 		ae.sentinel = workerapi.ErrLaneExists
+	case "boot_mismatch":
+		ae.sentinel = workerapi.ErrBootMismatch
+	case "lane_fenced":
+		ae.sentinel = workerapi.ErrLaneFenced
+	case "target_mismatch":
+		ae.sentinel = workerapi.ErrTargetMismatch
 	}
 	return ae
 }
@@ -168,6 +174,7 @@ func apiErr(status int, raw []byte) error {
 func (c *Client) Info(ctx context.Context) (workerapi.Info, error) {
 	var d struct {
 		Version string `json:"version"`
+		BootID  string `json:"bootId"`
 		Now     string `json:"now"`
 		Disk    uint64 `json:"diskFreeBytes"`
 	}
@@ -178,7 +185,7 @@ func (c *Client) Info(ctx context.Context) (workerapi.Info, error) {
 	if err != nil {
 		return workerapi.Info{}, fmt.Errorf("worker info: bad clock %q", d.Now)
 	}
-	return workerapi.Info{Version: d.Version, Now: now, DiskFreeBytes: d.Disk}, nil
+	return workerapi.Info{Version: d.Version, BootID: d.BootID, Now: now, DiskFreeBytes: d.Disk}, nil
 }
 
 func (c *Client) Start(ctx context.Context, s workerapi.LaneSpec) (workerapi.LaneStatus, error) {
@@ -204,6 +211,15 @@ func (c *Client) Stop(ctx context.Context, id string) (workerapi.LaneStatus, err
 	var st workerapi.LaneStatus
 	err := c.call(ctx, c.medium, http.MethodPost, "/lanes/"+url.PathEscape(id)+"/stop", nil, &st)
 	return st, err
+}
+
+// Fence asks the worker to stop the lane and refuse any later Start for it in
+// its current boot. It returns after the lane's goroutine finished. A worker
+// without the route (before OSC-493) answers 404 or 405, never a confirmation.
+func (c *Client) Fence(ctx context.Context, id string) (workerapi.FenceResult, error) {
+	var res workerapi.FenceResult
+	err := c.call(ctx, c.medium, http.MethodPost, "/lanes/"+url.PathEscape(id)+"/fence", nil, &res)
+	return res, err
 }
 
 // ResolveAll runs one idempotent resolve pass; Remaining > 0 means repeat it.

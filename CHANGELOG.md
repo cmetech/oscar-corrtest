@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The CorrTest service owns runs (OSC-493). `run`, `runs list|show` and the new `runs stop` call the service's `/api/v1/runs` API while it runs and never open the ledger; without a service, `run` executes standalone only when no target reservation or unfinished campaign is pending. Campaigns and correlation runs hold a target reservation (migration 0015, additive) from admission until verified cleanup. Campaign recovery tears down only after the worker fences the lane; every lane Start carries the worker boot identity recorded before dispatch, a worker refuses a Start for another boot or a fenced lane, and refuses resolve-all for a lane recorded against another target. Unconfirmed recovery keeps cleanup `UNKNOWN` and the reservation, and is retried. Deploy the controller and the beast01 worker together.
+
 - Add a read-only Elastic (Kibana Cases) ticket backend to targets (OSC-478). `target add --ticket-backend elastic` stores a URL, CA and API-key reference; `doctor` reports whether the Cases API is reachable and readable; `ticket case` finds the case by OSCAR ticket ID or alert fingerprint and shows title, status, severity, comments and timestamps, or exits 4 with the last query. Only GET requests are sent. Adds migration 0014 (`targets.ticket_backend_json`).
 
 - Avoid redundant fan-in polls after the next burst's predecessor proof succeeds, while retaining fixed schedules, strict observation deadlines and the two-second send cutoff. Document the bounded mutable-state observation gap and keep fixture hold validation unchanged (OSC-419).

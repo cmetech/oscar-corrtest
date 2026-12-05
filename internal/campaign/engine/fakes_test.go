@@ -951,6 +951,25 @@ type fakeWorker struct {
 	// without resolving anything (-1: always).
 	stuck    atomic.Int32
 	resolves atomic.Int32 // resolve-all calls
+	noFence  atomic.Bool  // a worker from before OSC-493: no fence route
+	fences   atomic.Int32 // fence calls
+}
+
+func (w *fakeWorker) Info(ctx context.Context) (workerapi.Info, error) {
+	if w.down.Load() {
+		return workerapi.Info{}, errDown
+	}
+	return w.m.Info(ctx), nil
+}
+func (w *fakeWorker) Fence(ctx context.Context, id string) (workerapi.FenceResult, error) {
+	w.fences.Add(1)
+	if w.down.Load() {
+		return workerapi.FenceResult{}, errDown
+	}
+	if w.noFence.Load() {
+		return workerapi.FenceResult{}, errors.New("worker returned 404 http_Not Found")
+	}
+	return w.m.Fence(ctx, id)
 }
 
 var errDown = errors.New("dial tcp: connection refused")
@@ -1065,6 +1084,12 @@ type laneStore struct {
 
 func (s laneStore) LaneLedger(ctx context.Context, id string) ([]domain.LaneRow, error) {
 	return s.db.LaneLedger(ctx, id)
+}
+func (s laneStore) RecordLaneTarget(ctx context.Context, id, host, boot string, at time.Time) error {
+	return s.db.RecordLaneTarget(ctx, id, host, boot, at)
+}
+func (s laneStore) LaneTarget(ctx context.Context, id string) (string, bool, error) {
+	return s.db.LaneTarget(ctx, id)
 }
 
 func (h *harness) run(ctx context.Context) error {

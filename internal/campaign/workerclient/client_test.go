@@ -39,6 +39,12 @@ type store struct {
 func (s store) LaneLedger(ctx context.Context, id string) ([]domain.LaneRow, error) {
 	return s.db.LaneLedger(ctx, id)
 }
+func (s store) RecordLaneTarget(ctx context.Context, id, host, boot string, at time.Time) error {
+	return s.db.RecordLaneTarget(ctx, id, host, boot, at)
+}
+func (s store) LaneTarget(ctx context.Context, id string) (string, bool, error) {
+	return s.db.LaneTarget(ctx, id)
+}
 
 // data serves the real worker routes from a real Manager.
 type data struct {
@@ -62,6 +68,9 @@ func (d data) Stop(ctx context.Context, id string) (workerapi.LaneStatus, error)
 }
 func (d data) ResolveAll(ctx context.Context, id string) (workerapi.ResolveResult, error) {
 	return d.m.ResolveAll(ctx, id)
+}
+func (d data) Fence(ctx context.Context, id string) (workerapi.FenceResult, error) {
+	return d.m.Fence(ctx, id)
 }
 func (d data) Status(ctx context.Context, id string) (workerapi.LaneStatus, error) {
 	return d.m.Status(ctx, id)
@@ -89,7 +98,7 @@ func setup(t *testing.T) (*workerclient.Client, string, string, string) {
 func setupWithClock(t *testing.T, clock lane.Clock) (*workerclient.Client, string, string, string) {
 	t.Helper()
 	dir := t.TempDir()
-	oscar := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) }))
+	oscar := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { oscarHits.Add(1); w.WriteHeader(200) }))
 	t.Cleanup(oscar.Close)
 	db, err := storage.Open(context.Background(), filepath.Join(dir, "w.db"))
 	if err != nil {
@@ -201,7 +210,7 @@ func TestClientRoundTrip(t *testing.T) {
 	params, _ := json.Marshal(workerapi.BaselineParams{TargetURL: oscarURL, Seed: 1, Duration: time.Second,
 		Baseline: scenario.BaselineSpec{Rate: 20, UniqueRatio: 1, PoolSize: 10, Instances: 2,
 			Severity: map[string]float64{"critical": 1}, ResolveAfter: time.Hour, TicketEveryNth: 1, TicketTo: time.Hour}})
-	spec := workerapi.LaneSpec{ID: "c1-baseline", CampaignID: "c1", Kind: "baseline", Params: params}
+	spec := workerapi.LaneSpec{ID: "c1-baseline", CampaignID: "c1", Kind: "baseline", Params: params, ExpectedBootID: info.BootID}
 	st, err := c.Start(ctx, spec)
 	if err != nil || st.ID != spec.ID {
 		t.Fatalf("start %+v %v", st, err)

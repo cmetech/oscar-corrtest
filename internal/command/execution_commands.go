@@ -1,10 +1,12 @@
 package command
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 
@@ -212,15 +214,16 @@ func (a *App) runPlanOrExecute(ctx context.Context, args []string, execute bool)
 	builtin := strings.HasPrefix(source, "builtin:")
 	pattern := strings.TrimPrefix(source, "builtin:")
 	var custom scenario.Scenario
+	var document []byte
 	if !builtin {
 		// #nosec G304 -- plan/run intentionally consumes an operator-selected scenario file.
-		file, err := os.Open(source)
+		raw, err := os.ReadFile(source)
 		if err != nil {
 			fmt.Fprintf(a.stderr, "%s: %v\n", name, err)
 			return 3
 		}
-		custom, err = scenario.Decode(file)
-		_ = file.Close()
+		document = raw
+		custom, err = scenario.Decode(bytes.NewReader(raw))
 		if err != nil {
 			fmt.Fprintf(a.stderr, "%s: %v\n", name, err)
 			return 3
@@ -231,11 +234,35 @@ func (a *App) runPlanOrExecute(ctx context.Context, args []string, execute bool)
 		fmt.Fprintln(a.stderr, "pipeline mode must be publication_disabled, phase_a_audit_only, phase_b_dispatch, or unknown")
 		return 2
 	}
-	application, code := a.openRuntime(ctx, config.Overrides{ConfigPath: *configPath, DataDir: *dataDir})
+	overrides := config.Overrides{ConfigPath: *configPath, DataDir: *dataDir}
+	var application ApplicationRuntime
+	code := 0
+	if execute {
+		var svc *serviceClient
+		if application, svc, code = a.openOrService(ctx, overrides); svc != nil {
+			return a.runViaService(ctx, svc, *target, *mode, pattern, builtin, document, *output)
+		}
+	} else {
+		application, code = a.openRuntime(ctx, overrides)
+	}
 	if code != 0 {
 		return code
 	}
 	defer application.Close()
+	if p, ok := application.(interface {
+		PendingRecovery(context.Context, string) (string, error)
+	}); ok && execute {
+		// No service runs: a standalone run must not race recovery (AC-6).
+		why, err := p.PendingRecovery(ctx, *target)
+		if err != nil {
+			fmt.Fprintf(a.stderr, "run: %v\n", err)
+			return 3
+		}
+		if why != "" {
+			fmt.Fprintf(a.stderr, "run: refusing a standalone run: %s; start the CorrTest service to recover it\n", why)
+			return 3
+		}
+	}
 	execution, ok := application.(correlationRuntime)
 	if !ok {
 		fmt.Fprintln(a.stderr, "correlation execution is unavailable")
@@ -274,7 +301,33 @@ func (a *App) runPlanOrExecute(ctx context.Context, args []string, execute bool)
 		fmt.Fprintf(a.stderr, "run: %v\n", err)
 		return 3
 	}
-	if *output == "json" {
+	return a.printRun(run, *output)
+}
+
+// runViaService starts the run in the service and follows it to the end.
+func (a *App) runViaService(ctx context.Context, svc *serviceClient, target, mode, pattern string, builtin bool, document []byte, output string) int {
+	body := map[string]string{"target": target, "pipelineMode": mode}
+	if builtin {
+		body["builtin"] = pattern
+	} else {
+		body["scenario"] = string(document)
+	}
+	var run domain.Run
+	if err := svc.call(ctx, http.MethodPost, "/api/v1/runs", body, &run); err != nil {
+		fmt.Fprintf(a.stderr, "run: %v\n", err)
+		return 3
+	}
+	id := run.ID
+	run, err := svc.waitRun(ctx, id)
+	if err != nil {
+		fmt.Fprintf(a.stderr, "run %s: %v; the run continues in the service: 'runs stop %s' stops it\n", id, err, id)
+		return 3
+	}
+	return a.printRun(run, output)
+}
+
+func (a *App) printRun(run domain.Run, output string) int {
+	if output == "json" {
 		if code := a.writeJSON(run); code != 0 {
 			return code
 		}

@@ -50,6 +50,7 @@ type campaignWorker interface {
 	Heartbeat(context.Context, string) (workerapi.LaneStatus, error)
 	Stop(context.Context, string) (workerapi.LaneStatus, error)
 	ResolveAll(context.Context, string) (workerapi.ResolveResult, error)
+	Fence(context.Context, string) (workerapi.FenceResult, error)
 	Status(context.Context, string) (workerapi.LaneStatus, error)
 	Ledger(context.Context, string, io.Writer) error
 }
@@ -253,13 +254,19 @@ func registerWorkerRoutes(mux *http.ServeMux, wk campaignWorker, post func(strin
 			apiError(w, http.StatusNotFound, "lane_not_found", err.Error())
 		case errors.Is(err, workerapi.ErrLaneExists):
 			apiError(w, http.StatusConflict, "lane_exists", err.Error())
+		case errors.Is(err, workerapi.ErrBootMismatch):
+			apiError(w, http.StatusConflict, "boot_mismatch", err.Error())
+		case errors.Is(err, workerapi.ErrLaneFenced):
+			apiError(w, http.StatusConflict, "lane_fenced", err.Error())
+		case errors.Is(err, workerapi.ErrTargetMismatch):
+			apiError(w, http.StatusConflict, "target_mismatch", err.Error())
 		default:
 			apiError(w, http.StatusInternalServerError, "worker_error", err.Error())
 		}
 	}
 	mux.HandleFunc("GET "+base+"/info", func(w http.ResponseWriter, r *http.Request) {
 		info := wk.Info(r.Context())
-		apiData(w, http.StatusOK, map[string]any{"version": info.Version, "now": info.Now.UTC().Format("2006-01-02T15:04:05.000Z07:00"), "diskFreeBytes": info.DiskFreeBytes})
+		apiData(w, http.StatusOK, map[string]any{"version": info.Version, "bootId": info.BootID, "now": info.Now.UTC().Format("2006-01-02T15:04:05.000Z07:00"), "diskFreeBytes": info.DiskFreeBytes})
 	})
 	post(base+"/lanes", func(w http.ResponseWriter, r *http.Request, _ string) {
 		var spec workerapi.LaneSpec
@@ -300,6 +307,14 @@ func registerWorkerRoutes(mux *http.ServeMux, wk campaignWorker, post func(strin
 			return
 		}
 		apiData(w, http.StatusOK, st)
+	})
+	post(base+"/lanes/{id}/fence", func(w http.ResponseWriter, r *http.Request, _ string) {
+		res, err := wk.Fence(r.Context(), r.PathValue("id"))
+		if err != nil {
+			laneErr(w, err)
+			return
+		}
+		apiData(w, http.StatusOK, res)
 	})
 	post(base+"/lanes/{id}/resolve-all", func(w http.ResponseWriter, r *http.Request, _ string) {
 		res, err := wk.ResolveAll(r.Context(), r.PathValue("id")) // the worker detaches it from the request

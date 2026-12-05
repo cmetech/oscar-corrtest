@@ -233,6 +233,7 @@ func buildHandler(info version.Info, data DataSource, tmpl *template.Template, s
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ready"})
 	})
 	registerCampaignRoutes(mux, data, workerMode)
+	registerRunAPI(mux, data)
 	registerCampaignPages(mux, info, data, tmpl, nonce, csrfSecret, csrfErr)
 	mux.Handle("GET /static/", http.StripPrefix("/static/", noCache(static)))
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
