@@ -812,6 +812,9 @@ func TestRecoverWithoutTraffic(t *testing.T) {
 		if c.Cleanup != domain.CleanupClean || m.calls != 0 || h.worker.resolves.Load() != 0 {
 			t.Fatalf("cleanup %s queue polls %d resolve-all calls %d", c.Cleanup, m.calls, h.worker.resolves.Load())
 		}
+		if n := h.worker.fences.Load(); n != 0 { // AC-4e (OSC-493): no dispatch record, no worker call
+			t.Fatalf("%d fence calls for a run that never dispatched", n)
+		}
 		h.assertRestored()
 		if _, err := e.ExportCampaign(ctx, h.id, filepath.Join(t.TempDir(), "c.zip")); err != nil {
 			t.Fatalf("export without a ledger: %v", err)

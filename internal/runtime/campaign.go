@@ -29,6 +29,11 @@ var ErrCampaignNotFound = errors.New("campaign not found")
 
 var ErrCampaignWorkload = errors.New("invalid effective native workload")
 
+// ErrRecoveryUnconfirmed is returned by CampaignEngine.Recover when it could not
+// prove the worker lane stopped or the target binding holds; the campaign stays
+// unfinished with cleanup UNKNOWN and recovery is retried.
+var ErrRecoveryUnconfirmed = errors.New("campaign recovery unconfirmed")
+
 var ErrCampaignProvenance = errors.New("invalid campaign provenance")
 
 // CampaignEngine executes and recovers campaigns. The real engine arrives in a later task.
