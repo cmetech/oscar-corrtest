@@ -1372,27 +1372,42 @@ func (*webOperationsManager) Logs(context.Context, int, bool) error            {
 func (*webOperationsManager) Uninstall(context.Context) error                  { return nil }
 func (*webOperationsManager) DefinitionPath() string                           { return "/test/service" }
 
-func TestBearerSecurityProtectsEveryApplicationRoute(t *testing.T) {
+// OSC-474 AC-2: bearer mode accepts only the Authorization header; there is no login page or session.
+func TestBearerSecurityAcceptsHeaderOnlyWithoutLoginPage(t *testing.T) {
 	t.Parallel()
 	security := Security{Mode: SecurityBearer, BearerToken: []byte("correct horse battery staple"), SecureCookies: true}
 	handler, err := NewHandlerWithOptions(version.Info{}, nil, security)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"/", "/healthz", "/readyz", "/targets", "/runs", "/run-test", "/settings", "/static/css/tokens.css"} {
+	for _, path := range []string{"/", "/healthz", "/readyz", "/targets", "/runs", "/run-test", "/settings", "/static/css/tokens.css", "/login"} {
 		request := httptest.NewRequest(http.MethodGet, "https://corrtest.example"+path, nil)
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, request)
 		if response.Code != http.StatusUnauthorized {
 			t.Errorf("%s status=%d", path, response.Code)
 		}
-		request = httptest.NewRequest(http.MethodGet, "https://corrtest.example"+path, nil)
-		request.Header.Set("Authorization", "Bearer correct horse battery staple")
-		response = httptest.NewRecorder()
-		handler.ServeHTTP(response, request)
-		if response.Code == http.StatusUnauthorized {
-			t.Errorf("authorized %s remained unauthorized", path)
-		}
+	}
+	request := httptest.NewRequest(http.MethodGet, "https://corrtest.example/login", nil)
+	request.Header.Set("Authorization", "Bearer correct horse battery staple")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusNotFound {
+		t.Errorf("/login status=%d, want 404", response.Code)
+	}
+}
+
+// OSC-474 AC-1/AC-2: an unauthenticated non-loopback server serves the dashboard directly.
+func TestUnauthenticatedServerServesDashboard(t *testing.T) {
+	t.Parallel()
+	handler, err := NewHandlerWithOptions(version.Info{}, nil, Security{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "http://192.0.2.10:8787/", nil))
+	if response.Code != http.StatusOK || response.Header().Get("Location") != "" {
+		t.Fatalf("status=%d location=%q", response.Code, response.Header().Get("Location"))
 	}
 }
 
@@ -1400,73 +1415,6 @@ func TestBearerSecurityRefusesInsecureSessionCookies(t *testing.T) {
 	t.Parallel()
 	if _, err := NewHandlerWithOptions(version.Info{}, nil, Security{Mode: SecurityBearer, BearerToken: []byte("correct horse battery staple")}); err == nil {
 		t.Fatal("bearer mode accepted insecure session cookies")
-	}
-}
-
-func TestBearerLoginCreatesSecureSessionWithoutReflectingSecret(t *testing.T) {
-	t.Parallel()
-	handler, err := NewHandlerWithOptions(version.Info{}, nil, Security{Mode: SecurityBearer, BearerToken: []byte("correct horse battery staple"), SecureCookies: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	values := url.Values{"token": {"correct horse battery staple"}}
-	request := httptest.NewRequest(http.MethodPost, "https://corrtest.example/login", strings.NewReader(values.Encode()))
-	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request.Header.Set("Origin", "https://corrtest.example")
-	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, request)
-	if response.Code != http.StatusSeeOther {
-		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
-	}
-	cookies := response.Result().Cookies()
-	if len(cookies) != 1 || !cookies[0].Secure || !cookies[0].HttpOnly || cookies[0].Value == "correct horse battery staple" {
-		t.Fatalf("unsafe session cookie: %+v", cookies)
-	}
-	home := httptest.NewRequest(http.MethodGet, "https://corrtest.example/", nil)
-	home.AddCookie(cookies[0])
-	homeResponse := httptest.NewRecorder()
-	handler.ServeHTTP(homeResponse, home)
-	if homeResponse.Code != http.StatusOK || strings.Contains(homeResponse.Body.String(), "correct horse battery staple") {
-		t.Fatalf("session status=%d body=%s", homeResponse.Code, homeResponse.Body.String())
-	}
-}
-
-func TestBearerSessionExpiresAndLogoutRevokesReplay(t *testing.T) {
-	now := time.Date(2026, 8, 20, 14, 0, 0, 0, time.UTC)
-	base := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
-	handler := newAuthHandler(base, Security{Mode: SecurityBearer, BearerToken: []byte("correct horse battery staple"), SecureCookies: true}, func() time.Time { return now })
-	login := func() *http.Cookie {
-		values := url.Values{"token": {"correct horse battery staple"}}
-		request := httptest.NewRequest(http.MethodPost, "https://corrtest.example/login", strings.NewReader(values.Encode()))
-		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		request.Header.Set("Origin", "https://corrtest.example")
-		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, request)
-		return response.Result().Cookies()[0]
-	}
-	cookie := login()
-	now = now.Add(8*time.Hour + time.Second)
-	expired := httptest.NewRequest(http.MethodGet, "https://corrtest.example/", nil)
-	expired.AddCookie(cookie)
-	expiredResponse := httptest.NewRecorder()
-	handler.ServeHTTP(expiredResponse, expired)
-	if expiredResponse.Code != http.StatusUnauthorized {
-		t.Fatalf("expired session status=%d", expiredResponse.Code)
-	}
-
-	now = now.Add(-time.Hour)
-	cookie = login()
-	logout := httptest.NewRequest(http.MethodPost, "https://corrtest.example/logout", nil)
-	logout.Header.Set("Origin", "https://corrtest.example")
-	logout.AddCookie(cookie)
-	logoutResponse := httptest.NewRecorder()
-	handler.ServeHTTP(logoutResponse, logout)
-	replay := httptest.NewRequest(http.MethodGet, "https://corrtest.example/", nil)
-	replay.AddCookie(cookie)
-	replayResponse := httptest.NewRecorder()
-	handler.ServeHTTP(replayResponse, replay)
-	if replayResponse.Code != http.StatusUnauthorized {
-		t.Fatalf("logged-out session replay status=%d", replayResponse.Code)
 	}
 }
 
@@ -1493,10 +1441,10 @@ func TestHostGuardSelectionMatchesActualListener(t *testing.T) {
 		want           int
 	}{
 		{"loopback guarded", "127.0.0.1:8787", http.StatusMisdirectedRequest},
-		{"wildcard unguarded", "0.0.0.0:8787", http.StatusOK},
+		{"wildcard rejects unlisted name", "0.0.0.0:8787", http.StatusMisdirectedRequest},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			handler := hostGuardForListener(next, test.listener, Security{})
+			handler := hostGuardForListener(next, test.listener, Security{}, nil)
 			request := httptest.NewRequest(http.MethodGet, "http://attacker.example:8787/", nil)
 			request.Host = "attacker.example:8787"
 			response := httptest.NewRecorder()
@@ -1505,6 +1453,38 @@ func TestHostGuardSelectionMatchesActualListener(t *testing.T) {
 				t.Fatalf("status=%d want=%d", response.Code, test.want)
 			}
 		})
+	}
+}
+
+// OSC-474: without auth, a non-loopback listener accepts IP-literal hosts and --allowed-host names only (DNS rebinding).
+func TestRemoteHostGuardAllowsIPsAndListedNames(t *testing.T) {
+	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	handler := hostGuardForListener(next, "192.168.0.222:8787", Security{}, []string{"load.home.arpa", "CorrTest.Example.io"})
+	for _, test := range []struct {
+		host string
+		want int
+	}{
+		{"192.168.0.222:8787", http.StatusOK},
+		{"10.0.0.5", http.StatusOK},
+		{"load.home.arpa:8787", http.StatusOK},
+		{"corrtest.example.io", http.StatusOK},
+		{"attacker.example:8787", http.StatusMisdirectedRequest},
+		{"", http.StatusMisdirectedRequest},
+	} {
+		request := httptest.NewRequest(http.MethodPost, "http://x/api/v1/campaign/runs", nil)
+		request.Host = test.host
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != test.want {
+			t.Errorf("host=%q status=%d want=%d", test.host, response.Code, test.want)
+		}
+	}
+	bearer := hostGuardForListener(next, "0.0.0.0:8787", Security{Mode: SecurityBearer}, nil)
+	request := httptest.NewRequest(http.MethodGet, "http://attacker.example/", nil)
+	response := httptest.NewRecorder()
+	bearer.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Errorf("bearer mode guarded: status=%d", response.Code)
 	}
 }
 

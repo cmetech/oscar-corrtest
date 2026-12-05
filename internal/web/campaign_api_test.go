@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -115,33 +114,16 @@ func apiDo(h http.Handler, method, path, body string, header bool, cookie *http.
 	return w
 }
 
-func sessionCookie(t *testing.T, h http.Handler) *http.Cookie {
-	t.Helper()
-	r := httptest.NewRequest(http.MethodPost, "https://corrtest.example/login", strings.NewReader("token="+strings.ReplaceAll(apiToken, " ", "+")))
-	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	r.Header.Set("Origin", "https://corrtest.example")
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, r)
-	for _, c := range w.Result().Cookies() {
-		if c.Name == "corrtest_session" {
-			return c
-		}
-	}
-	t.Fatalf("no session cookie; login status=%d", w.Code)
-	return nil
-}
-
-func TestCampaignAPIRequiresBearerHeader(t *testing.T) {
+func TestCampaignAPIRequiresBearerHeaderInBearerMode(t *testing.T) {
 	t.Parallel()
 	data := &fakeDataSourceForCampaign{}
 	h := campaignServer(t, data, false)
-	cookie := sessionCookie(t, h)
 	body := `{"scenario":"alerting-day@v1"}`
-	if w := apiDo(h, http.MethodPost, "/api/v1/campaign/runs", body, false, cookie); w.Code != http.StatusUnauthorized {
-		t.Fatalf("cookie-only status=%d", w.Code)
+	if w := apiDo(h, http.MethodPost, "/api/v1/campaign/runs", body, false, nil); w.Code != http.StatusUnauthorized {
+		t.Fatalf("headerless status=%d", w.Code)
 	}
 	if len(data.started) != 0 {
-		t.Fatal("cookie-only request started a campaign")
+		t.Fatal("headerless request started a campaign")
 	}
 	w := apiDo(h, http.MethodPost, "/api/v1/campaign/runs", body, true, nil)
 	if w.Code != http.StatusAccepted {
@@ -149,10 +131,6 @@ func TestCampaignAPIRequiresBearerHeader(t *testing.T) {
 	}
 	if !strings.Contains(w.Body.String(), `"apiVersion":"corrtest.oscar/v1alpha1"`) {
 		t.Fatalf("envelope: %s", w.Body)
-	}
-	// Reads work with the cookie.
-	if w := apiDo(h, http.MethodGet, "/api/v1/campaign/runs", "", false, cookie); w.Code != http.StatusOK {
-		t.Fatalf("cookie GET status=%d", w.Code)
 	}
 }
 
@@ -228,8 +206,8 @@ func TestWorkerRoutesAbsentUnlessWorkerMode(t *testing.T) {
 	if want := "{\"seq\":1}\n{\"type\":\"end\",\"ok\":false,\"error\":\"disk gone\"}\n"; w.Body.String() != want {
 		t.Fatalf("mid-stream failure body=%q", w.Body.String())
 	}
-	if w := apiDo(h, http.MethodPost, "/api/v1/campaign-worker/lanes/l1/stop", "", false, sessionCookie(t, h)); w.Code != http.StatusUnauthorized {
-		t.Fatalf("cookie worker POST status=%d", w.Code)
+	if w := apiDo(h, http.MethodPost, "/api/v1/campaign-worker/lanes/l1/stop", "", false, nil); w.Code != http.StatusUnauthorized {
+		t.Fatalf("headerless worker POST status=%d", w.Code)
 	}
 }
 
@@ -257,25 +235,27 @@ func TestTriggerIdentityRecorded(t *testing.T) {
 	}
 }
 
-func TestCampaignPostRejectedWithoutBearerMode(t *testing.T) {
+// OSC-474 AC-3: without bearer mode, campaign API calls need no Authorization header.
+func TestCampaignPostAcceptedWithoutToken(t *testing.T) {
 	t.Parallel()
-	_, network, _ := net.ParseCIDR("192.0.2.0/24")
-	for name, sec := range map[string]Security{
-		"none":          {},
-		"trusted-proxy": {Mode: SecurityTrustedProxy, ProxyHeader: "X-User", ProxyValue: "corey", TrustedProxies: []*net.IPNet{network}},
-	} {
-		data := &fakeDataSourceForCampaign{}
-		h, err := NewHandlerWithOptions(version.Info{}, data, sec)
-		if err != nil {
-			t.Fatal(err)
-		}
-		r := httptest.NewRequest(http.MethodPost, "https://corrtest.example/api/v1/campaign/runs", strings.NewReader(`{"scenario":"alerting-day@v1"}`))
-		r.Header.Set("X-User", "corey")
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
-		if w.Code != http.StatusUnauthorized || len(data.started) != 0 {
-			t.Errorf("%s: status=%d started=%d", name, w.Code, len(data.started))
-		}
+	data := &fakeDataSourceForCampaign{}
+	h, err := NewHandlerWithOptions(version.Info{}, data, Security{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := apiDo(h, http.MethodPost, "/api/v1/campaign/runs", `{"scenario":"alerting-day@v1","runBy":"human"}`, false, nil)
+	if w.Code != http.StatusAccepted || len(data.started) != 1 {
+		t.Fatalf("status=%d started=%d body=%s", w.Code, len(data.started), w.Body)
+	}
+	if o := data.started[0]; o.TriggerIdentity != "anonymous" || o.RunBy != "human" {
+		t.Fatalf("options=%+v", o)
+	}
+	r := httptest.NewRequest(http.MethodPost, "https://corrtest.example/api/v1/campaign/runs", strings.NewReader(`{"scenario":"alerting-day@v1"}`))
+	r.Header.Set("Origin", "https://evil.example")
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusForbidden || len(data.started) != 1 {
+		t.Fatalf("cross-origin status=%d started=%d", w.Code, len(data.started))
 	}
 }
 

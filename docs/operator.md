@@ -105,11 +105,26 @@ loopback Host allowlist:
 oscar-corrtest serve --listen 127.0.0.1:8787
 ```
 
-Direct remote bearer mode requires TLS and a reference-only credential:
+HTTPS without authentication (the UI has no login or token):
 
 ```bash
-oscar-corrtest serve --listen 0.0.0.0:8787 --remote-mode bearer \
-  --auth-token-file /run/credentials/corrtest-ui-token \
+oscar-corrtest serve --listen 0.0.0.0:8787 \
+  --tls-cert /etc/oscar-corrtest/tls.crt --tls-key /etc/oscar-corrtest/tls.key
+```
+
+Without auth on a non-loopback address, requests must use an IP address or a
+name listed with the repeatable `--allowed-host <name>` flag in the `Host`
+header; anything else gets `421 Misdirected Request`. This blocks DNS-rebinding
+pages. List every name operators or a reverse proxy use, for example
+`--allowed-host corrtest.example.internal`.
+
+Bearer mode is for machine-only endpoints such as a campaign worker. It requires
+TLS and an `Authorization: Bearer` header on every request; browsers cannot sign in.
+`--campaign-worker` refuses to start without it:
+
+```bash
+oscar-corrtest serve --listen 0.0.0.0:8787 --campaign-worker --remote-mode bearer \
+  --auth-token-file /run/credentials/corrtest-worker-token \
   --tls-cert /etc/oscar-corrtest/tls.crt --tls-key /etc/oscar-corrtest/tls.key
 ```
 
@@ -132,20 +147,20 @@ docker run --rm -p 8787:8787 -v corrtest-data:/var/lib/oscar-corrtest \
   oscar-corrtest serve --data-dir /var/lib/oscar-corrtest
 ```
 
-The same firewall warning applies. Add bearer/TLS or restricted trusted-proxy
-mode when the UI needs its own authentication boundary. Do not publish a
+The same firewall warning applies. Use restricted trusted-proxy mode when the UI
+needs an authentication boundary. Do not publish a
 loopback-bound container port and assume it is reachable through Docker's port
 forwarding.
 
 ## systemd credentials
 
 The included example unit listens on `0.0.0.0:8787`, matching the application
-default. It is not installed by either user-scoped installer. For optional
-bearer mode, provision a credential without placing its value in the unit or
+default. It is not installed by either user-scoped installer. For a bearer-mode
+campaign worker, provision a credential without placing its value in the unit or
 environment:
 
 ```bash
-systemd-creds encrypt --name=corrtest-ui-token - /etc/credstore.encrypted/corrtest-ui-token
+systemd-creds encrypt --name=corrtest-worker-token - /etc/credstore.encrypted/corrtest-worker-token
 ```
 
-Add `LoadCredentialEncrypted=corrtest-ui-token` and `--auth-token-systemd corrtest-ui-token` to a local unit override, together with TLS certificate/key paths. OSCAR target credentials use the same `systemd` reference model.
+Add `LoadCredentialEncrypted=corrtest-worker-token` and `--auth-token-systemd corrtest-worker-token` to a local unit override, together with TLS certificate/key paths. OSCAR target credentials use the same `systemd` reference model.

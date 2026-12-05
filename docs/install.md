@@ -161,15 +161,16 @@ Use loopback explicitly when only local browser access is desired:
 oscar-corrtest serve --listen 127.0.0.1:8787
 ```
 
-Optional direct bearer authentication requires both a separate UI token and
-TLS. This token is not the OSCAR API key:
+The UI has no login or token; anyone who can reach the listener has full
+control. Add HTTPS without authentication with:
 
 ```sh
-oscar-corrtest serve --remote-mode bearer \
-  --auth-token-file /absolute/path/to/corrtest-ui-token \
-  --tls-cert /absolute/path/to/tls.crt \
+oscar-corrtest serve --tls-cert /absolute/path/to/tls.crt \
   --tls-key /absolute/path/to/tls.key
 ```
+
+`--remote-mode bearer` is for machine-only endpoints (campaign workers): it
+requires TLS and a token on every request, and browsers cannot sign in.
 
 An authenticated reverse proxy can instead use `--remote-mode trusted-proxy`
 with an exact identity header/value and trusted proxy CIDRs. See

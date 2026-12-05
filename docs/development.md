@@ -65,8 +65,8 @@ make build
 
 Omit `--listen` to use the unauthenticated, directly reachable
 `0.0.0.0:8787` default. The explicit loopback command above is useful for
-local-only development. Optional TLS-protected bearer/session authentication
-and trusted-proxy policy remain available. See `docs/operator.md`.
+local-only development. The UI has no login; machine-only bearer mode and
+trusted-proxy policy remain available. See `docs/operator.md`.
 
 ## SQLite and evidence development
 

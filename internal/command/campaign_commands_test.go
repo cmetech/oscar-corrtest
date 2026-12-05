@@ -320,3 +320,18 @@ func TestSkippedLanesShowInStatus(t *testing.T) {
 		t.Fatal("no skipped lane prints nothing extra")
 	}
 }
+
+// OSC-474 AC-3: against a server without bearer mode the CLI needs no --token-file.
+func TestCampaignCLIWithoutTokenFile(t *testing.T) {
+	f := &wireFake{all: []domain.Campaign{{ID: "camp_1", ScenarioID: "alerting-day", Status: domain.CampaignCompleted}}}
+	h, err := web.NewHandlerWithCampaign(version.Info{}, f, web.Security{}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	var out, errb bytes.Buffer
+	if code := New(&out, &errb, version.Info{}, nil).Run(context.Background(), []string{"campaign", "status", "--server", srv.URL}); code != 0 || !strings.Contains(out.String(), "camp_1") {
+		t.Fatalf("code=%d out=%q err=%q", code, out.String(), errb.String())
+	}
+}
