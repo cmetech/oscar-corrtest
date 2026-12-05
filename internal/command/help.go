@@ -401,9 +401,9 @@ var helpTopics = map[string]helpTopic{
 	},
 	"export": {
 		usage:       "oscar-corrtest export <run-id> --output <zip-path> [options]",
-		description: "Create a new evidence ZIP for one saved run and print its SHA-256 digest.",
-		options:     append(commonHelpOptions(), helpItem{"--output <path>", "New evidence ZIP destination (required)."}),
-		examples:    []string{"oscar-corrtest export crt_0123456789 --output ./corrtest-evidence.zip"},
+		description: "Create a new evidence ZIP for one saved run and print its SHA-256 digest, or a self-contained HTML report with --format html.",
+		options:     append(commonHelpOptions(), helpItem{"--output <path>", "New evidence ZIP or HTML destination (required)."}, helpItem{"--format <format>", "zip (default) or html."}),
+		examples:    []string{"oscar-corrtest export crt_0123456789 --output ./corrtest-evidence.zip", "oscar-corrtest export crt_0123456789 --format html --output ./corrtest-report.html"},
 	},
 	"verify-bundle": {
 		usage:       "oscar-corrtest verify-bundle <zip-path> [options]",

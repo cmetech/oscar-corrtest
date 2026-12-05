@@ -482,12 +482,13 @@ func (a *App) runExport(ctx context.Context, args []string) int {
 	flags.SetOutput(a.stderr)
 	configPath, dataDir := commonConfigFlags(flags)
 	output := flags.String("output", "", "new evidence bundle path")
+	format := flags.String("format", "zip", "zip evidence bundle or html report")
 	runID, err := parseSinglePositional(flags, args)
 	if err != nil {
 		return 2
 	}
-	if runID == "" || *output == "" {
-		fmt.Fprintln(a.stderr, "usage: oscar-corrtest export <run-id> --output <new-zip-path>")
+	if runID == "" || *output == "" || (*format != "zip" && *format != "html") {
+		fmt.Fprintln(a.stderr, "usage: oscar-corrtest export <run-id> --output <new-path> [--format zip|html]")
 		return 2
 	}
 	destination, err := filepath.Abs(*output)
@@ -500,6 +501,21 @@ func (a *App) runExport(ctx context.Context, args []string) int {
 		return code
 	}
 	defer runtime.Close()
+	if *format == "html" {
+		reporter, ok := runtime.(interface {
+			ExportRunHTML(context.Context, string, string) error
+		})
+		if !ok {
+			fmt.Fprintln(a.stderr, "HTML report export is unavailable")
+			return 1
+		}
+		if err := reporter.ExportRunHTML(ctx, runID, destination); err != nil {
+			fmt.Fprintf(a.stderr, "export: %v\n", err)
+			return 1
+		}
+		fmt.Fprintf(a.stdout, "HTML report: %s\n", destination)
+		return 0
+	}
 	operations, ok := runtime.(evidenceRuntime)
 	if !ok {
 		fmt.Fprintln(a.stderr, "evidence export is unavailable")

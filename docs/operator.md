@@ -28,7 +28,12 @@ oscar-corrtest run builtin:flood --target <target-id> --pipeline-mode phase_b_di
 oscar-corrtest runs list --pattern flood
 oscar-corrtest export <run-id> --output ./evidence.zip
 oscar-corrtest verify-bundle ./evidence.zip
+oscar-corrtest export <run-id> --format html --output ./report.html
 ```
+
+`--format html` writes one self-contained HTML file (verdict, per-case results and timings, cleanup status) that can be opened or attached.
+
+To post one Slack line (run ID, scenario, verdict, duration) when each run finishes, set `OSCAR_CORRTEST_SLACK_WEBHOOK_REF` to a reference to the incoming-webhook URL: `env:NAME`, `file:/path/to/url` or `systemd:NAME` (resolved from `CREDENTIALS_DIRECTORY`), the same forms as target credentials. The URL itself is never logged or written to reports or bundles. A campaign posts exactly one line when it reaches a terminal state (`CorrTest campaign <id> (<scenario>): <verdict> in <duration>`); its child correlation runs never post. A failed post is logged as `slack notification failed` and leaves the run or campaign verdict and cleanup unchanged.
 
 `PASS` and cleanup status are independent. A cleanup-dirty run exits with code 4 and remains available for `oscar-corrtest cleanup retry <run-id>`. Retry reads the exact returned rule ID and verifies full run ownership before deletion. Manual deletion requires an exact terminal run ID, verified artifacts, clean/not-required cleanup, and `--yes`.
 

@@ -273,6 +273,8 @@ func (h stubHost) CampaignTarget(context.Context, string) (domain.Target, *oscar
 func (stubHost) ExportRun(context.Context, string, string) (evidence.Result, error) {
 	return evidence.Result{}, nil
 }
+func (stubHost) NotifyCampaign(context.Context, domain.Campaign) {}
+
 func (stubHost) ExecuteScenarioForCampaign(context.Context, string, corr.Scenario, string) (domain.Run, error) {
 	return domain.Run{}, nil
 }

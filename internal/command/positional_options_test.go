@@ -23,6 +23,7 @@ func TestDocumentedCommandsAcceptOptionsAfterTheirPositionalArgument(t *testing.
 		{"runs delete", []string{"runs", "delete", runID, "--yes"}, "Deleted run " + runID},
 		{"cleanup retry", []string{"cleanup", "retry", runID, "--data-dir", "/tmp/corrtest-state"}, "cleanup: CLEAN"},
 		{"export", []string{"export", runID, "--output", "/tmp/corrtest-evidence.zip"}, "Evidence bundle: /tmp/corrtest-evidence.zip"},
+		{"export html AC-1", []string{"export", runID, "--format", "html", "--output", "/tmp/corrtest-report.html"}, "HTML report: /tmp/corrtest-report.html"},
 		{"verify bundle", []string{"verify-bundle", "/tmp/corrtest-evidence.zip", "--data-dir", "/tmp/corrtest-state"}, "Evidence bundle verified"},
 	}
 	for _, test := range tests {
@@ -54,5 +55,7 @@ func (r *positionalOptionsRuntime) RetryCleanup(_ context.Context, id string) (d
 func (r *positionalOptionsRuntime) ExportRun(_ context.Context, _ string, path string) (evidence.Result, error) {
 	return evidence.Result{Path: path, SHA256: "sha256"}, nil
 }
+
+func (r *positionalOptionsRuntime) ExportRunHTML(context.Context, string, string) error { return nil }
 
 func (r *positionalOptionsRuntime) VerifyBundle(context.Context, string) error { return nil }

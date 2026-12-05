@@ -902,3 +902,21 @@ func TestSlowIncidentPassRelistsAndVisitsSetB(t *testing.T) {
 		}
 	})
 }
+
+// OSC-481: a terminal campaign posts exactly one Slack line through Deps.NotifyCampaign.
+func TestFinishedCampaignNotifiesOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		var got []domain.Campaign
+		h.deps.NotifyCampaign = func(_ context.Context, c domain.Campaign) { got = append(got, c) }
+		if err := New(h.deps, h.clock).Run(context.Background(), h.id, runtime.CampaignOptions{Scenario: h.s, PrecheckOnly: true}); err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 1 || got[0].ID != h.id || got[0].Status != domain.CampaignCompleted || got[0].Verdict != domain.VerdictPass {
+			t.Fatalf("notified %+v", got)
+		}
+		if err := New(h.deps, h.clock).Recover(context.Background(), h.id); err != nil || len(got) != 1 {
+			t.Fatalf("recover of a completed campaign re-notified: %v %d", err, len(got))
+		}
+	})
+}
