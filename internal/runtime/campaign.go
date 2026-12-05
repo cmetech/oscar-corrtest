@@ -252,8 +252,8 @@ func (r *Runtime) ListCampaigns(ctx context.Context, f domain.CampaignFilter) ([
 // token, so they cannot match one another (compiler TestParallelRunsAreIsolated).
 func (r *Runtime) executeScenarioForCampaign(ctx context.Context, targetID string, s scenario.Scenario, mode string) (domain.Run, error) {
 	r.runMu.Lock()
-	r.runMu.Unlock() //nolint:staticcheck // a barrier, not a critical section
-	return r.executeScenarioLocked(ctx, targetID, s, mode)
+	r.runMu.Unlock()                                              //nolint:staticcheck // a barrier, not a critical section
+	return r.executeScenarioLocked(ctx, targetID, s, mode, false) // the campaign posts its own line
 }
 
 // recoverCampaigns hands every unfinished campaign to the engine, one at a time,

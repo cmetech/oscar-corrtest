@@ -161,6 +161,9 @@ type Deps struct {
 	Maintenance MaintOps
 	// Receivers is the receivers lane's surface; nil leaves it without evidence.
 	Receivers ReceiverOps
+	// NotifyCampaign reports a terminal campaign (the runtime's Slack line); nil skips it.
+	// It must only log failures: the stored verdict and cleanup are already final.
+	NotifyCampaign func(ctx context.Context, c domain.Campaign)
 }
 
 // Engine implements runtime.CampaignEngine.
@@ -281,6 +284,21 @@ func (r *run) tripped() string { r.mu.Lock(); defer r.mu.Unlock(); return r.trip
 // context: ctx is cancelled on Stop and on Close, and the stored status
 // (STOPPING vs RUNNING) tells them apart.
 func (e *Engine) Run(ctx context.Context, id string, o runtime.CampaignOptions) error {
+	defer e.notifyFinished(context.WithoutCancel(ctx), id)
+	return e.runCampaign(ctx, id, o)
+}
+
+// notifyFinished posts once per Run/Recover call that leaves the campaign COMPLETED.
+func (e *Engine) notifyFinished(ctx context.Context, id string) {
+	if e.d.NotifyCampaign == nil {
+		return
+	}
+	if c, err := e.d.Store.GetCampaign(ctx, id); err == nil && c.Status == domain.CampaignCompleted {
+		e.d.NotifyCampaign(ctx, c)
+	}
+}
+
+func (e *Engine) runCampaign(ctx context.Context, id string, o runtime.CampaignOptions) error {
 	stable := context.WithoutCancel(ctx)
 	r := &run{e: e, id: id, s: o.Scenario, opts: o, laneID: id + "-baseline", cohorts: map[string]*cohortMember{}, fo: map[string][]score.FOSample{}}
 	sc, _ := json.Marshal(o.Scenario)
@@ -299,7 +317,7 @@ func (e *Engine) Run(ctx context.Context, id string, o runtime.CampaignOptions) 
 		return fmt.Errorf("record pre-checks: %w", err)
 	}
 	if ctx.Err() != nil { // stopped during pre-checks: StopCampaign set INTERRUPTED
-		return e.Recover(stable, id)
+		return e.recoverCampaign(stable, id)
 	}
 	if !ok || o.PrecheckOnly {
 		v := domain.VerdictPass
@@ -330,6 +348,14 @@ const (
 // INCONCLUSIVE. It never restarts the lane or the cohorts.
 func (e *Engine) Recover(ctx context.Context, id string) error {
 	ctx = context.WithoutCancel(ctx)
+	if c, err := e.d.Store.GetCampaign(ctx, id); err == nil && c.Status == domain.CampaignCompleted {
+		return nil // already final and already reported
+	}
+	defer e.notifyFinished(ctx, id)
+	return e.recoverCampaign(ctx, id)
+}
+
+func (e *Engine) recoverCampaign(ctx context.Context, id string) error {
 	r := &run{e: e, id: id, laneID: id + "-baseline", cohorts: map[string]*cohortMember{}, fo: map[string][]score.FOSample{}}
 	c, err := e.d.Store.GetCampaign(ctx, id)
 	if err != nil {

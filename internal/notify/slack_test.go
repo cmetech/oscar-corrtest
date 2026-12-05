@@ -56,3 +56,11 @@ func TestPostErrorsNeverContainWebhookURL_AC3_AC4(t *testing.T) {
 		t.Fatalf("transport err=%v", err)
 	}
 }
+
+func TestCampaignLineHasIDScenarioVerdictDuration(t *testing.T) {
+	start := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	c := domain.Campaign{ID: "camp_01", ScenarioID: "alerting-day@v4", Status: domain.CampaignCompleted, Verdict: domain.VerdictPass, StartedAt: start, EndedAt: start.Add(150 * time.Minute)}
+	if got := CampaignLine(c); got != "CorrTest campaign camp_01 (alerting-day@v4): PASS in 2h30m0s" {
+		t.Fatalf("line=%q", got)
+	}
+}

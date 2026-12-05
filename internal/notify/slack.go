@@ -72,3 +72,20 @@ func redact(message, webhook string) string {
 	}
 	return message
 }
+
+// CampaignLine is the one-line campaign result.
+func CampaignLine(c domain.Campaign) string {
+	scenario := c.ScenarioID
+	if scenario == "" {
+		scenario = "unknown scenario"
+	}
+	outcome := string(c.Verdict)
+	if outcome == "" {
+		outcome = string(c.Status)
+	}
+	duration := report.Duration(c.StartedAt, c.EndedAt)
+	if duration == "unknown" {
+		duration = "unknown duration"
+	}
+	return fmt.Sprintf("CorrTest campaign %s (%s): %s in %s", c.ID, scenario, outcome, duration)
+}

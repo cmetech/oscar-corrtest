@@ -40,6 +40,7 @@ type Host interface {
 	CampaignDataDir() string
 	ExportRun(ctx context.Context, runID, destination string) (evidence.Result, error)
 	ExecuteScenarioForCampaign(ctx context.Context, targetID string, s corr.Scenario, mode string) (domain.Run, error)
+	NotifyCampaign(ctx context.Context, c domain.Campaign)
 }
 
 const ingestPath = "/ext/alertmanager/api/v2/alerts"
@@ -111,7 +112,7 @@ func NewFromConfig(ctx context.Context, cfg campaign.Config, host Host) (*Engine
 		return nil, fmt.Errorf("campaign report directory: %w", err)
 	}
 	d := Deps{ObserverDir: cfg.NativeObserverDir, ReportDir: reportDir, Store: db, Worker: wc, Target: oscarTarget{oc}, SNOW: snow, Sink: sink, Metrics: metrics, Probe: probe,
-		Correlate: host.ExecuteScenarioForCampaign, ExportRun: host.ExportRun, TargetID: target.ID, IngestURL: root, CampaignNotifier: notifier,
+		Correlate: host.ExecuteScenarioForCampaign, ExportRun: host.ExportRun, NotifyCampaign: host.NotifyCampaign, TargetID: target.ID, IngestURL: root, CampaignNotifier: notifier,
 		FrontOfficeURL: root, FrontOfficeHTTP: targetHTTP, FrontOfficeUsers: users, Fingerprint: targetops.FingerprintPolicies{C: oc}}
 	d.nativeSender, err = lane.NewAlertmanagerSender(root+ingestPath, target.TLS.CAPath, 10*time.Second)
 	if err != nil {
