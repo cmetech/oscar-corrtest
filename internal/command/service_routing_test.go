@@ -3,8 +3,8 @@ package command
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"net"
-	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -113,14 +113,25 @@ func TestCLIRoutesRunStopAndStatusThroughTheService(t *testing.T) {
 	dir := t.TempDir()
 	holdLock(t, dir)
 	svc := &testService{runs: map[string]domain.Run{}}
-	h, err := web.NewHandlerWithCampaign(version.Info{}, svc, web.Security{}, false)
+	// The real server, with the loopback Host guard and no authentication (OSC-474).
+	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(h)
-	defer srv.Close()
-	listen := strings.TrimPrefix(srv.URL, "http://")
+	port := l.Addr().(*net.TCPAddr).Port
+	_ = l.Close()
+	listen := fmt.Sprintf("localhost:%d", port) // as configured; the client must send an IP literal Host
+	sctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	go func() { _ = web.Run(sctx, web.Options{ListenAddress: fmt.Sprintf("127.0.0.1:%d", port), Data: svc}) }()
 	ctx := context.Background()
+	for i := 0; i < 200; i++ {
+		if c, err := net.Dial("tcp", fmt.Sprintf("127.0.0.1:%d", port)); err == nil {
+			_ = c.Close()
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 
 	app, stdout, stderr, opened := routingApp(t, dir, listen)
 	if code := app.Run(ctx, []string{"run", "builtin:flood", "--target", "tgt_1", "--pipeline-mode", "phase_b_dispatch"}); code != 0 {

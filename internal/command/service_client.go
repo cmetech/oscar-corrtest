@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/cmetech/oscar-corrtest/internal/config"
@@ -34,7 +35,8 @@ func newServiceClient(listen string) *serviceClient {
 	if err != nil {
 		host, port = listen, ""
 	}
-	if ip := net.ParseIP(host); host == "" || ip != nil && ip.IsUnspecified() {
+	// The service's Host guard accepts only an IP literal on a loopback listener.
+	if ip := net.ParseIP(host); host == "" || strings.EqualFold(host, "localhost") || ip != nil && ip.IsUnspecified() {
 		host = "127.0.0.1"
 	}
 	hostport := host

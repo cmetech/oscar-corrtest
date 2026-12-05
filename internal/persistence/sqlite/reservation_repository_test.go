@@ -62,7 +62,7 @@ func TestMarkCampaignCleanupUnknownOnlyBeforeCompletion(t *testing.T) {
 	}
 }
 
-// TestUpgradeWithOutstandingLegacyRows applies 0014 over a 0013 ledger that
+// TestUpgradeWithOutstandingLegacyRows applies 0015 over a 0014 ledger that
 // holds an unfinished campaign, a DIRTY campaign and an interrupted run: every
 // row survives, nothing is reserved retroactively, and a legacy lane has no
 // recorded target.
@@ -75,7 +75,7 @@ func TestUpgradeWithOutstandingLegacyRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
-		if e.Name() < "0014" {
+		if e.Name() < "0015" {
 			data, _ := embeddedMigrations.ReadFile("migrations/" + e.Name())
 			old["migrations/"+e.Name()] = &fstest.MapFile{Data: data}
 		}
