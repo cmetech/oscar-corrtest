@@ -99,6 +99,7 @@ func (r *Runtime) StartTrapLoad(ctx context.Context, targetID string, o TrapLoad
 	}
 	plan, err := snmpload.Compile(run.ID, o)
 	if err != nil {
+		r.abandonRun(run, err)
 		return domain.Run{}, errors.Join(err, sender.Close())
 	}
 	preflight := []snmpload.Episode{}
@@ -107,6 +108,7 @@ func (r *Runtime) StartTrapLoad(ctx context.Context, targetID string, o TrapLoad
 		if !seen[e.Family] {
 			f, err := snmpload.Fixture(run.ID+"-pre", len(preflight), e.Family)
 			if err != nil {
+				r.abandonRun(run, err)
 				return domain.Run{}, errors.Join(err, sender.Close())
 			}
 			preflight = append(preflight, f)

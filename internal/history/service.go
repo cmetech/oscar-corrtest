@@ -51,6 +51,18 @@ func New(store store, now func() time.Time, random io.Reader) *Service {
 
 // CreateRun persists a queued run without starting target activity.
 func (s *Service) CreateRun(ctx context.Context, targetID, scenarioID, harnessVersion string) (domain.Run, error) {
+	run, err := s.NewRun(targetID, scenarioID, harnessVersion)
+	if err != nil {
+		return domain.Run{}, err
+	}
+	if err := s.store.CreateRun(ctx, run); err != nil {
+		return domain.Run{}, err
+	}
+	return run, nil
+}
+
+// NewRun builds a queued run without persisting it.
+func (s *Service) NewRun(targetID, scenarioID, harnessVersion string) (domain.Run, error) {
 	id, err := domain.NewRunID(s.random)
 	if err != nil {
 		return domain.Run{}, fmt.Errorf("create run id: %w", err)
@@ -66,9 +78,6 @@ func (s *Service) CreateRun(ctx context.Context, targetID, scenarioID, harnessVe
 		HarnessVersion: harnessVersion,
 		CreatedAt:      now,
 		UpdatedAt:      now,
-	}
-	if err := s.store.CreateRun(ctx, run); err != nil {
-		return domain.Run{}, err
 	}
 	return run, nil
 }

@@ -32,14 +32,53 @@ type TargetReservation struct {
 
 // pruneReservations drops reservations whose owner has verified cleanup, so
 // release needs no hook on every completion path.
+// Correlated EXISTS probes the owner's primary key: the ledger holds
+// millions of runs, and an IN subquery would scan them on every reservation.
 const pruneReservations = `DELETE FROM target_reservations WHERE
-    (kind='campaign' AND owner_id IN (SELECT id FROM campaigns WHERE status='COMPLETED' AND cleanup_status IN ('CLEAN','NOT_REQUIRED')))
-    OR (kind='run' AND (owner_id IN (SELECT id FROM runs WHERE status IN ('COMPLETED','INTERRUPTED') AND cleanup_status IN ('CLEAN','NOT_REQUIRED')) OR owner_id NOT IN (SELECT id FROM runs)))`
+    (kind='campaign' AND EXISTS (SELECT 1 FROM campaigns c WHERE c.id=target_reservations.owner_id AND c.status='COMPLETED' AND c.cleanup_status IN ('CLEAN','NOT_REQUIRED')))
+    OR (kind='run' AND (EXISTS (SELECT 1 FROM runs r WHERE r.id=target_reservations.owner_id AND r.status IN ('COMPLETED','INTERRUPTED') AND r.cleanup_status IN ('CLEAN','NOT_REQUIRED'))
+        OR NOT EXISTS (SELECT 1 FROM runs r WHERE r.id=target_reservations.owner_id)))`
 
 // ReserveTarget atomically records a reservation, or returns ErrTargetReserved
 // naming the holder.
 func (d *Database) ReserveTarget(ctx context.Context, targetID, ownerID, kind string, at time.Time) error {
 	return d.campaignTx(ctx, func(tx *sql.Tx) error { return reserveTarget(ctx, tx, targetID, ownerID, kind, at) })
+}
+
+// CreateRunReserved creates a queued correlation run and its shared target
+// reservation in one transaction: neither exists without the other.
+func (d *Database) CreateRunReserved(ctx context.Context, run domain.Run) error {
+	if err := run.Validate(); err != nil {
+		return err
+	}
+	return d.campaignTx(ctx, func(tx *sql.Tx) error {
+		if err := reserveTarget(ctx, tx, run.TargetID, run.ID, ReservationRun, run.CreatedAt); err != nil {
+			return err
+		}
+		return insertRun(ctx, tx, run)
+	})
+}
+
+// AbandonQueuedRun ends a run that failed before any target activity: it
+// becomes INTERRUPTED with cleanup NOT_REQUIRED and its reservation is freed.
+func (d *Database) AbandonQueuedRun(ctx context.Context, id string, at time.Time, why string) error {
+	return d.campaignTx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE runs SET status='INTERRUPTED', cleanup_status='NOT_REQUIRED', terminal_error=?, updated_at=? WHERE id=? AND status='QUEUED'`,
+			why, formatTime(at), id)
+		if err != nil {
+			return fmt.Errorf("abandon queued run: %w", err)
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			return fmt.Errorf("run %s is missing or no longer queued", id)
+		}
+		if _, err := appendEvent(ctx, tx, domain.RunEvent{
+			RunID: id, Type: "run.interrupted", Level: "error", OccurredAt: at, Summary: "Run abandoned before target activity: " + why, DetailJSON: `{"previousStatus":"QUEUED"}`,
+		}); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `DELETE FROM target_reservations WHERE owner_id=? AND kind='run'`, id)
+		return err
+	})
 }
 
 // CreateCampaignReserved creates a campaign and its exclusive target
@@ -116,12 +155,20 @@ func reservations(ctx context.Context, tx *sql.Tx, targetID string) ([]TargetRes
 // not completed (recovery could not prove its worker lane stopped).
 func (d *Database) MarkCampaignCleanupUnknown(ctx context.Context, id string, at time.Time, why string) error {
 	return d.campaignTx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE campaigns SET cleanup_status='UNKNOWN' WHERE id=? AND status<>'COMPLETED'`, id)
-		if err != nil {
-			return fmt.Errorf("mark campaign cleanup unknown: %w", err)
-		}
-		if n, _ := res.RowsAffected(); n != 1 {
+		var status string
+		var cleanup sql.NullString
+		err := tx.QueryRowContext(ctx, `SELECT status, cleanup_status FROM campaigns WHERE id=?`, id).Scan(&status, &cleanup)
+		if errors.Is(err, sql.ErrNoRows) || status == string(domain.CampaignCompleted) {
 			return fmt.Errorf("campaign %s is missing or completed", id)
+		}
+		if err != nil {
+			return fmt.Errorf("read campaign cleanup: %w", err)
+		}
+		if cleanup.String == string(domain.CleanupUnknown) {
+			return nil // already recorded; a retry loop must not add a row a minute
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE campaigns SET cleanup_status='UNKNOWN' WHERE id=?`, id); err != nil {
+			return fmt.Errorf("mark campaign cleanup unknown: %w", err)
 		}
 		return campaignEvent(ctx, tx, id, "campaign.recovery", "error", why, json.RawMessage(`{"cleanup":"`+string(domain.CleanupUnknown)+`"}`), at)
 	})
@@ -132,8 +179,7 @@ func (d *Database) RecordLaneTarget(ctx context.Context, laneID, targetHost, boo
 	if err := d.Ready(); err != nil {
 		return fmt.Errorf("database is read-only: %w", err)
 	}
-	_, err := d.db.ExecContext(ctx, `INSERT INTO campaign_lane_targets(lane_id, target_host, boot_id, recorded_at) VALUES(?, ?, ?, ?)
-        ON CONFLICT(lane_id) DO UPDATE SET target_host=excluded.target_host, boot_id=excluded.boot_id, recorded_at=excluded.recorded_at`,
+	_, err := d.db.ExecContext(ctx, `INSERT INTO campaign_lane_targets(lane_id, target_host, boot_id, recorded_at) VALUES(?, ?, ?, ?)`,
 		laneID, strings.ToLower(targetHost), bootID, formatTime(at))
 	if err != nil {
 		return fmt.Errorf("record lane target: %w", err)

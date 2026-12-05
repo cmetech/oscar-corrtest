@@ -151,3 +151,28 @@ func TestPendingRecoveryReportsLegacyUnfinishedCampaign(t *testing.T) {
 		t.Fatalf("legacy unfinished campaign: %q %v", why, err)
 	}
 }
+
+// TestPreActivityFailureReleasesTheRun: a run whose OSCAR client cannot be
+// built never touched the target, so it ends INTERRUPTED with cleanup
+// NOT_REQUIRED and frees its reservation instead of staying QUEUED.
+func TestPreActivityFailureReleasesTheRun(t *testing.T) {
+	ctx := context.Background()
+	r := openCampaignRuntime(t, t.TempDir(), nil)
+	defer r.Close()
+	target, err := r.CreateTarget(ctx, domain.TargetInput{DisplayName: "Lab", BaseURL: "https://oscar.example", APIProfile: "public-v1",
+		Credential: domain.CredentialRef{Kind: domain.CredentialEnvironment, Reference: "OSC493_UNSET_KEY"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := r.ExecuteBuiltin(ctx, target.ID, "flood", "")
+	if err == nil || run.ID == "" {
+		t.Fatalf("want a client failure after the run was created: run=%q err=%v", run.ID, err)
+	}
+	got, err := r.GetRun(ctx, run.ID)
+	if err != nil || got.Status != domain.RunInterrupted || got.CleanupStatus != domain.CleanupNotRequired {
+		t.Fatalf("abandoned run: %s %s %v", got.Status, got.CleanupStatus, err)
+	}
+	if why, err := r.PendingRecovery(ctx, target.ID); err != nil || why != "" {
+		t.Fatalf("reservation still held: %q %v", why, err)
+	}
+}

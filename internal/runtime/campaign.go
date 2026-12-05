@@ -334,23 +334,25 @@ func (r *Runtime) campaignTargetID() string {
 // shared with other correlation runs and refused while a campaign holds the
 // target, until the run's cleanup is verified (AC-4f).
 func (r *Runtime) createReservedRun(ctx context.Context, targetID, scenarioID string) (domain.Run, error) {
-	held, err := r.database.TargetReservations(ctx, targetID)
+	run, err := r.history.NewRun(targetID, scenarioID, r.version)
 	if err != nil {
 		return domain.Run{}, err
 	}
-	for _, h := range held {
-		if h.Kind == storage.ReservationCampaign {
-			return domain.Run{}, fmt.Errorf("%w: target %s is reserved by campaign %s until its cleanup is verified", ErrCampaignActive, targetID, h.OwnerID)
-		}
-	}
-	run, err := r.history.CreateRun(ctx, targetID, scenarioID, r.version)
-	if err != nil {
-		return domain.Run{}, err
-	}
-	if err := r.database.ReserveTarget(ctx, targetID, run.ID, storage.ReservationRun, time.Now().UTC()); err != nil {
+	// Runs share targets, so a conflict means a campaign holds it.
+	if err := r.database.CreateRunReserved(ctx, run); errors.Is(err, storage.ErrTargetReserved) {
+		return domain.Run{}, fmt.Errorf("%w: target %s: %v", ErrCampaignActive, targetID, err)
+	} else if err != nil {
 		return domain.Run{}, err
 	}
 	return run, nil
+}
+
+// abandonRun ends a reserved run that failed before any target activity, so
+// it neither stays QUEUED nor keeps its reservation.
+func (r *Runtime) abandonRun(run domain.Run, cause error) {
+	if err := r.database.AbandonQueuedRun(context.Background(), run.ID, time.Now().UTC(), cause.Error()); err != nil {
+		r.logger.Error("abandon queued run failed", "run_id", run.ID, "error", err)
+	}
 }
 
 // PendingRecovery explains why a standalone CLI run must not start on

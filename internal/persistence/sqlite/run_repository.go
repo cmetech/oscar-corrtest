@@ -20,7 +20,13 @@ func (d *Database) CreateRun(ctx context.Context, run domain.Run) error {
 	if err := run.Validate(); err != nil {
 		return err
 	}
-	_, err := d.db.ExecContext(ctx, `INSERT INTO runs(
+	return insertRun(ctx, d.db, run)
+}
+
+func insertRun(ctx context.Context, db interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, run domain.Run) error {
+	_, err := db.ExecContext(ctx, `INSERT INTO runs(
         id, short_token, target_id, scenario_id, status, verdict, cleanup_status,
         harness_version, capability_snapshot_json, compiled_plan_json, canonical_report_json,
         started_at, ended_at, created_at, updated_at, terminal_error

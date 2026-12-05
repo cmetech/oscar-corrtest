@@ -254,10 +254,12 @@ func (r *Runtime) ExecuteBuiltin(ctx context.Context, targetID, pattern, pipelin
 	document, capabilities, notifierWarning := r.builtinForTarget(ctx, target, pattern, pipelineMode)
 	plan, err := compiler.Compile(run, document, capabilities)
 	if err != nil {
+		r.abandonRun(run, err)
 		return run, err
 	}
 	client, err := r.newOSCARClient(target, plan.InputPath)
 	if err != nil {
+		r.abandonRun(run, err)
 		return run, err
 	}
 	diagnostic := r.diagnose(ctx, client, target, run, plan, pipelineMode)
@@ -301,10 +303,12 @@ func (r *Runtime) executeScenarioLocked(ctx context.Context, targetID string, do
 	notifiers, notifierWarning := r.targetNotifiers(ctx, target, document)
 	plan, err := compiler.Compile(run, document, compiler.Capabilities{PipelineMode: pipelineMode, Notifiers: notifiers})
 	if err != nil {
+		r.abandonRun(run, err)
 		return run, err
 	}
 	client, err := r.newOSCARClient(target, plan.InputPath)
 	if err != nil {
+		r.abandonRun(run, err)
 		return run, err
 	}
 	diagnostic := r.diagnose(ctx, client, target, run, plan, pipelineMode)
@@ -341,6 +345,7 @@ func (r *Runtime) StartBuiltin(ctx context.Context, targetID, pattern, pipelineM
 	document, capabilities, notifierWarning := r.builtinForTarget(ctx, target, pattern, pipelineMode)
 	plan, err := compiler.Compile(run, document, capabilities)
 	if err != nil {
+		r.abandonRun(run, err)
 		release()
 		return domain.Run{}, err
 	}
@@ -398,6 +403,7 @@ func (r *Runtime) startScenario(ctx context.Context, targetID, scenarioID string
 	notifiers, notifierWarning := r.targetNotifiers(ctx, target, document)
 	plan, err := compiler.Compile(run, document, compiler.Capabilities{PipelineMode: pipelineMode, Notifiers: notifiers})
 	if err != nil {
+		r.abandonRun(run, err)
 		release()
 		return domain.Run{}, err
 	}

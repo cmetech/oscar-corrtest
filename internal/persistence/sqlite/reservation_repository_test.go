@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -60,6 +61,14 @@ func TestMarkCampaignCleanupUnknownOnlyBeforeCompletion(t *testing.T) {
 	if err != nil || c.Cleanup != domain.CleanupUnknown {
 		t.Fatalf("cleanup=%q err=%v", c.Cleanup, err)
 	}
+	// A recovery retry loop repeats the mark; only the transition is recorded.
+	if err := d.MarkCampaignCleanupUnknown(ctx, "camp_u", time.Now(), "worker shutdown unconfirmed"); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := d.db.QueryRow(`SELECT count(*) FROM campaign_events WHERE campaign_id='camp_u' AND type='campaign.recovery'`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("recovery events %d, want 1: %v", n, err)
+	}
 }
 
 // TestUpgradeWithOutstandingLegacyRows applies 0015 over a 0014 ledger that
@@ -115,5 +124,67 @@ func TestUpgradeWithOutstandingLegacyRows(t *testing.T) {
 	}
 	if err := db.QueryRow(`SELECT count(*) FROM campaigns WHERE status <> 'COMPLETED'`).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("unfinished legacy campaign lost: %d %v", n, err)
+	}
+}
+
+// TestPruneReservationsProbesOwnerKeys guards the 4 GB production ledger:
+// pruning runs on every reservation and must look owners up by primary key,
+// never scan runs or campaigns.
+func TestPruneReservationsProbesOwnerKeys(t *testing.T) {
+	d := openCampaignDB(t)
+	rows, err := d.db.Query(`EXPLAIN QUERY PLAN ` + pruneReservations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasPrefix(detail, "SCAN") && !strings.Contains(detail, "target_reservations") {
+			t.Fatalf("prune scans an owner table: %q", detail)
+		}
+	}
+}
+
+// TestCreateRunReservedIsAtomic: a refused reservation leaves no run row, and
+// abandoning a queued run ends it NOT_REQUIRED and frees its reservation.
+func TestCreateRunReservedIsAtomic(t *testing.T) {
+	ctx, d := context.Background(), openCampaignDB(t)
+	now := time.Now().UTC()
+	newCampaign(t, d, "camp_r")
+	if err := d.ReserveTarget(ctx, "t1", "camp_r", ReservationCampaign, now); err != nil {
+		t.Fatal(err)
+	}
+	run := domain.Run{ID: "run_0000000000000000000000000a", ShortToken: "0000000a", TargetID: "t1", Status: domain.RunQueued,
+		CleanupStatus: domain.CleanupNotRequired, HarnessVersion: "test", CreatedAt: now, UpdatedAt: now}
+	if err := d.CreateRunReserved(ctx, run); !errors.Is(err, ErrTargetReserved) {
+		t.Fatalf("run beside a campaign: %v", err)
+	}
+	if _, err := d.GetRun(ctx, run.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("refused run left a row: %v", err)
+	}
+	run.TargetID = "t2"
+	if err := d.CreateTarget(ctx, domain.Target{ID: "t2", DisplayName: "Lab", BaseURL: "https://oscar.example", APIProfile: "public-v1",
+		Credential: domain.CredentialRef{Kind: domain.CredentialEnvironment, Reference: "K"}, CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.CreateRunReserved(ctx, run); err != nil {
+		t.Fatal(err)
+	}
+	if held, _ := d.TargetReservations(ctx, "t2"); len(held) != 1 {
+		t.Fatalf("reservation not held: %v", held)
+	}
+	if err := d.AbandonQueuedRun(ctx, run.ID, now, "compile failed"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := d.GetRun(ctx, run.ID)
+	if err != nil || got.Status != domain.RunInterrupted || got.CleanupStatus != domain.CleanupNotRequired {
+		t.Fatalf("abandoned run: %+v %v", got, err)
+	}
+	if held, _ := d.TargetReservations(ctx, "t2"); len(held) != 0 {
+		t.Fatalf("abandoned run kept its reservation: %v", held)
 	}
 }

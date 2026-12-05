@@ -73,7 +73,11 @@ Every campaign and correlation run holds a target reservation from admission
 until its cleanup is verified `CLEAN` (or `NOT_REQUIRED`). A campaign holds its
 target alone; correlation runs share a target with each other but not with a
 campaign. A `DIRTY` or `UNKNOWN` run keeps its reservation until
-`cleanup retry` (or `campaign cleanup`) verifies it.
+`cleanup retry` (or `campaign cleanup`) verifies it. A run that fails before
+touching the target (its plan does not compile or its OSCAR client cannot be
+built) ends `INTERRUPTED` with cleanup `NOT_REQUIRED` and frees its
+reservation. A `QUEUED` row left by a crash is marked `INTERRUPTED` at the next
+start and released the same way.
 
 After a restart the service recovers unfinished campaigns. A campaign whose
 records show the worker lane may have been dispatched is torn down only after
@@ -82,7 +86,13 @@ and refuses any later Start for it in that worker boot. Every Start carries the
 worker boot identity recorded before dispatch, so a Start delayed across a
 worker restart is refused. Until the worker confirms, the campaign stays
 unfinished with cleanup `UNKNOWN`, keeps its reservation and recovery retries
-every minute. Records from before OSC-493 carry no boot identity and are never
+every minute. The ledger records the `UNKNOWN` transition once, not every retry.
+While recovery is pending it holds the campaign gate: browser, API and CLI
+runs on any target are refused with "a campaign is active", and
+`campaign cleanup` cannot run. There is no override. To clear it, make the
+beast01 worker reachable on the address the controller uses and running the
+same CorrTest version; the next retry fences the lane and releases the gate.
+`journalctl` shows `campaign recovery unconfirmed` with the reason on each retry. Records from before OSC-493 carry no boot identity and are never
 confirmed automatically. The controller and the worker must run the same
 CorrTest version: a newer worker refuses Starts without a boot identity, and an
 older worker has no fence route.
