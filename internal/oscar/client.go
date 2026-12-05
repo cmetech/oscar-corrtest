@@ -56,7 +56,7 @@ func New(target domain.Target, options Options) (*Client, error) {
 	if err != nil || baseURL.Host == "" {
 		return nil, fmt.Errorf("invalid OSCAR base URL")
 	}
-	credential, err := resolveCredential(target.Credential, options.Getenv)
+	credential, err := ResolveCredential(target.Credential, options.Getenv)
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +103,8 @@ func New(target domain.Target, options Options) (*Client, error) {
 	return client, nil
 }
 
-func resolveCredential(reference domain.CredentialRef, getenv func(string) string) (string, error) {
+// ResolveCredential reads an env, file or systemd credential reference without logging its value.
+func ResolveCredential(reference domain.CredentialRef, getenv func(string) string) (string, error) {
 	if getenv == nil {
 		getenv = os.Getenv
 	}

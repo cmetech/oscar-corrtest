@@ -252,8 +252,7 @@ func (r *Runtime) ExecuteBuiltin(ctx context.Context, targetID, pattern, pipelin
 	}
 	diagnostic := r.diagnose(ctx, client, target, run, plan, pipelineMode)
 	diagnostic.NotifierWarning = notifierWarning
-	engine := runner.New(r.database, client, runner.Options{EvidenceWriter: r.evidenceWriter()})
-	executeErr := engine.Execute(ctx, run, plan, diagnostic.snapshot())
+	executeErr := r.executePlan(ctx, client, run, plan, diagnostic.snapshot())
 	stored, getErr := r.GetRun(context.Background(), run.ID)
 	if getErr != nil {
 		return run, getErr
@@ -293,7 +292,7 @@ func (r *Runtime) executeScenarioLocked(ctx context.Context, targetID string, do
 	}
 	diagnostic := r.diagnose(ctx, client, target, run, plan, pipelineMode)
 	diagnostic.NotifierWarning = notifierWarning
-	executeErr := runner.New(r.database, client, runner.Options{EvidenceWriter: r.evidenceWriter()}).Execute(ctx, run, plan, diagnostic.snapshot())
+	executeErr := r.executePlan(ctx, client, run, plan, diagnostic.snapshot())
 	stored, getErr := r.GetRun(context.Background(), run.ID)
 	if getErr != nil {
 		return run, getErr
@@ -334,8 +333,7 @@ func (r *Runtime) StartBuiltin(ctx context.Context, targetID, pattern, pipelineM
 		defer r.runMu.Unlock()
 		diagnostic := r.diagnose(executionCtx, client, target, run, plan, pipelineMode)
 		diagnostic.NotifierWarning = notifierWarning
-		engine := runner.New(r.database, client, runner.Options{EvidenceWriter: r.evidenceWriter()})
-		_ = engine.Execute(executionCtx, run, plan, diagnostic.snapshot())
+		_ = r.executePlan(executionCtx, client, run, plan, diagnostic.snapshot())
 	}()
 	return run, nil
 }
@@ -386,7 +384,7 @@ func (r *Runtime) startScenario(ctx context.Context, targetID, scenarioID string
 		defer r.runMu.Unlock()
 		diagnostic := r.diagnose(executionCtx, client, target, run, plan, pipelineMode)
 		diagnostic.NotifierWarning = notifierWarning
-		_ = runner.New(r.database, client, runner.Options{EvidenceWriter: r.evidenceWriter()}).Execute(executionCtx, run, plan, diagnostic.snapshot())
+		_ = r.executePlan(executionCtx, client, run, plan, diagnostic.snapshot())
 	}()
 	return run, nil
 }
