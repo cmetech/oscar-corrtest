@@ -170,13 +170,30 @@ func buildSchema(contract Contract) jsonSchema {
 				}},
 			},
 			"assertion": {
-				Type: "object", AdditionalProperties: false, Required: []string{"kind", "equals"},
+				Type: "object", AdditionalProperties: false, Required: []string{"kind"},
 				Properties: map[string]schemaValue{
 					"kind":    {Enum: []string{"synthetic-alert-count", "audit-count", "parent-link-count", "source-episode-state-count", "downstream-no-match-count"}},
 					"outcome": {Type: "string", MinLength: integer(1), MaxLength: integer(MaxOutcomeLength), Pattern: "^\\S(?:.*\\S)?$"},
 					"equals":  {Type: "integer", Minimum: integer(0), Maximum: integer(MaxExpectedCount)},
+					"min":     {Type: "integer", Minimum: integer(0), Maximum: integer(MaxExpectedCount)},
+					"max":     {Type: "integer", Minimum: integer(0), Maximum: integer(MaxExpectedCount)},
+					"within":  duration("> 0", MaxScenarioDuration.String()),
+					"match": {Type: "object", AdditionalProperties: false, Required: []string{"field"},
+						Properties: map[string]schemaValue{
+							"field":  {Type: "string", Pattern: "^(status|severity|outcome|reason|labels\\.[A-Za-z_][A-Za-z0-9_]*)$"},
+							"equals": {Type: "string", MinLength: integer(1), MaxLength: integer(MaxOutcomeLength)},
+							"regex":  {Type: "string", MinLength: integer(1), MaxLength: integer(MaxOutcomeLength)},
+						},
+						OneOf: []schemaValue{{Required: []string{"equals"}}, {Required: []string{"regex"}}},
+					},
+				},
+				OneOf: []schemaValue{
+					{Required: []string{"equals"}, Not: &schemaValue{AnyOf: []schemaValue{{Required: []string{"min"}}, {Required: []string{"max"}}}}},
+					{AnyOf: []schemaValue{{Required: []string{"min"}}, {Required: []string{"max"}}}, Not: &schemaValue{Required: []string{"equals"}}},
 				},
 				AllOf: []schemaValue{
+					{If: &schemaValue{Properties: map[string]schemaValue{"kind": {Enum: []string{"source-episode-state-count", "downstream-no-match-count"}}}, Required: []string{"kind"}}, Then: &schemaValue{Not: &schemaValue{AnyOf: []schemaValue{{Required: []string{"within"}}, {Required: []string{"match"}}}}}},
+					{If: &schemaValue{Properties: map[string]schemaValue{"kind": {Const: "downstream-no-match-count"}}, Required: []string{"kind"}}, Then: &schemaValue{Required: []string{"equals"}}},
 					{If: &schemaValue{Properties: map[string]schemaValue{"kind": {Const: "source-episode-state-count"}}, Required: []string{"kind"}}, Then: &schemaValue{Properties: map[string]schemaValue{"outcome": {Enum: []string{"firing", "resolved"}}}}},
 					{If: &schemaValue{Properties: map[string]schemaValue{"kind": {Enum: []string{"synthetic-alert-count", "downstream-no-match-count"}}}, Required: []string{"kind"}}, Then: &schemaValue{Not: &schemaValue{Required: []string{"outcome"}}}},
 					{If: &schemaValue{Properties: map[string]schemaValue{"kind": {Enum: []string{"audit-count", "parent-link-count", "source-episode-state-count"}}}, Required: []string{"kind"}}, Then: &schemaValue{Required: []string{"outcome"}}},

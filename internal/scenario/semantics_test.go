@@ -217,14 +217,7 @@ func encodeWireWithoutValidation(t *testing.T, document Scenario) []byte {
 			repeat := item.Repeat
 			converted.Repeat = &repeat
 		}
-		for _, assertion := range item.Assertions {
-			encoded := wireAssertion{Kind: assertion.Kind, Equals: assertion.Equals}
-			if assertion.Outcome != "" {
-				outcome := assertion.Outcome
-				encoded.Outcome = &outcome
-			}
-			converted.Assertions = append(converted.Assertions, encoded)
-		}
+		converted.Assertions = encodeAssertions(item.Assertions)
 		for _, event := range item.Events {
 			delay := ""
 			if event.Delay != 0 {

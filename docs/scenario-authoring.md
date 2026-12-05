@@ -100,7 +100,7 @@ machine-readable form of this same contract.
 | `cases[].events` | conditional event array | 1–100 explicit events; do not combine with `role` or `repeat`. |
 | `cases[].suppressForNotifiers` | conditional string array | Up to 16 unique, nonblank names; each is at most 100 characters; `parent_child` only; disjoint from `tagForNotifiers`. |
 | `cases[].tagForNotifiers` | conditional string array | Up to 16 unique, nonblank names; each is at most 100 characters; `parent_child` only; disjoint from `suppressForNotifiers`. |
-| `cases[].assertions` | required assertion array | 1–32 exact-count assertions. |
+| `cases[].assertions` | required assertion array | 1–32 count assertions. |
 | `events[].role` | required string | Logical source role, 1–100 characters. |
 | `events[].status` | required string | `firing` or `resolved`. |
 | `events[].labels` | optional string map | Firing-only overrides; a resolution cannot change identity labels. Label keys are 1–100 characters and values are at most 500 characters. |
@@ -108,7 +108,10 @@ machine-readable form of this same contract.
 | `control` | optional string | `downstream-unmatched` only for Flood N01; explicit unique named firing events and positive downstream-no-match-count assertions required. Ordinary negative cases stay unchanged. |
 | `assertions[].kind` | required string | `synthetic-alert-count`, `audit-count`, `parent-link-count`, `source-episode-state-count`, or `downstream-no-match-count`. |
 | `assertions[].outcome` | conditional string | Required, nonblank, and at most 100 characters for `audit-count` and `parent-link-count`; forbidden for `synthetic-alert-count`. For `source-episode-state-count`, exactly `firing` or `resolved`. Also forbidden for `downstream-no-match-count`. |
-| `assertions[].equals` | required integer | Exact expected count from 0 through 100. |
+| `assertions[].equals` | conditional integer | Exact expected count from 0 through 100. Required unless `min` or `max` is given; forbidden with them. |
+| `assertions[].min` / `max` | conditional integers | Inclusive count range, 0 through 100, `min` ≤ `max`; either may be omitted (no `max` is unbounded). Not for `downstream-no-match-count`. |
+| `assertions[].within` | optional Go duration | Latency limit (> 0, ≤ 5m) from the first injected stimulus to the earliest counted record. `synthetic-alert-count`, `audit-count` and `parent-link-count` only. |
+| `assertions[].match` | optional object | `field` plus exactly one of `equals` or `regex` (≤ 100 characters). Fields: `status`, `severity` and `labels.<name>` on History rows; `outcome`, `reason` and `labels.<name>` (added labels) on audit rows. Same kinds as `within`. |
 
 CorrTest supplies reserved labels such as `alertname`, `category`, and
 `oscar_test_run_id`; a scenario cannot override them. It also rejects unknown
@@ -152,6 +155,27 @@ for the complete applicable observation window and checks exact counts:
   `outcome` and `oscar_correlation_role=child` (or, without a role label, a
   parent fingerprint other than the row's own). The parent's own
   `parent_registered` row is not a link.
+
+### Ranges, latency and field checks
+
+```yaml
+assertions:
+  - {kind: audit-count, outcome: parent_emitted, min: 2, max: 4}
+  - {kind: synthetic-alert-count, equals: 1, within: 60s}
+  - {kind: synthetic-alert-count, equals: 1, match: {field: severity, equals: critical}}
+  - {kind: parent-link-count, outcome: enriched, min: 1, match: {field: labels.oscar_correlation_role, regex: "^child$"}}
+```
+
+- `min`/`max` pass a count inside the inclusive range. Any `max` waits out the
+  full window so a late over-count is caught; `min` alone may pass early.
+- `within` fails when no record was counted or the earliest one arrived later
+  than the limit after the first stimulus was accepted. The result records the
+  measured `latency`. The start is CorrTest's clock and the record time is
+  OSCAR's `createdAt`, so clock skew between the two hosts shifts the latency;
+  keep them NTP-synced and leave headroom in the limit.
+- `match` fails when any counted record's field differs; the result records the
+  first `actual` value. A missing field compares as the empty string. There is
+  no expression language.
 
 An `equals: 0` assertion needs a final read at or after the absolute case
 deadline. An early empty response, or the absence of a synthetic alert alone,

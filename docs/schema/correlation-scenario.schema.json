@@ -131,8 +131,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "kind",
-        "equals"
+        "kind"
       ],
       "properties": {
         "equals": {
@@ -149,14 +148,114 @@
             "downstream-no-match-count"
           ]
         },
+        "match": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "field"
+          ],
+          "properties": {
+            "equals": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "field": {
+              "type": "string",
+              "pattern": "^(status|severity|outcome|reason|labels\\.[A-Za-z_][A-Za-z0-9_]*)$"
+            },
+            "regex": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          "oneOf": [
+            {
+              "required": [
+                "equals"
+              ]
+            },
+            {
+              "required": [
+                "regex"
+              ]
+            }
+          ]
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "min": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
         "outcome": {
           "type": "string",
           "minLength": 1,
           "maxLength": 100,
           "pattern": "^\\S(?:.*\\S)?$"
+        },
+        "within": {
+          "type": "string",
+          "minLength": 1,
+          "x-corrtest-format": "go-duration",
+          "x-corrtest-minimum": "\u003e 0",
+          "x-corrtest-maximum": "5m0s"
         }
       },
       "allOf": [
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "source-episode-state-count",
+                  "downstream-no-match-count"
+                ]
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "within"
+                  ]
+                },
+                {
+                  "required": [
+                    "match"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "downstream-no-match-count"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "equals"
+            ]
+          }
+        },
         {
           "if": {
             "required": [
@@ -219,6 +318,46 @@
           "then": {
             "required": [
               "outcome"
+            ]
+          }
+        }
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "equals"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "min"
+                ]
+              },
+              {
+                "required": [
+                  "max"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "anyOf": [
+            {
+              "required": [
+                "min"
+              ]
+            },
+            {
+              "required": [
+                "max"
+              ]
+            }
+          ],
+          "not": {
+            "required": [
+              "equals"
             ]
           }
         }

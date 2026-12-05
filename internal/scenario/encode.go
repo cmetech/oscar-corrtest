@@ -90,7 +90,14 @@ func cloneStringMap(input map[string]string) map[string]string {
 func encodeAssertions(assertions []Assertion) []wireAssertion {
 	var result []wireAssertion
 	for _, assertion := range assertions {
-		encoded := wireAssertion{Kind: assertion.Kind, Equals: assertion.Equals}
+		encoded := wireAssertion{Kind: assertion.Kind, Min: assertion.Min, Max: assertion.Max, Match: assertion.Match}
+		if !assertion.Ranged() {
+			equals := assertion.Equals
+			encoded.Equals = &equals
+		}
+		if assertion.Within != 0 {
+			encoded.Within = assertion.Within.String()
+		}
 		if assertion.Outcome != "" {
 			outcome := assertion.Outcome
 			encoded.Outcome = &outcome
