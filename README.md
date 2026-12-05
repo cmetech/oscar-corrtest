@@ -210,15 +210,19 @@ SQLite uses WAL, foreign keys, a busy timeout, and full synchronous writes. Keep
 
 Default serving uses unauthenticated HTTP on `0.0.0.0:8787`. Startup prints a
 warning because any reachable peer can use the harness's configured mutation
-authority. Bind `127.0.0.1:8787` for local-only use. Optional direct bearer
-mode requires TLS and a separate UI credential reference; trusted-proxy mode
-requires explicit proxy CIDRs plus an exact identity header/value.
+authority. Network reach is the only boundary: there is no UI login or token.
+Bind `127.0.0.1:8787` for local-only use. `--tls-cert`/`--tls-key` add HTTPS
+without authentication:
 
 ```bash
 oscar-corrtest serve --listen 0.0.0.0:8787 \
-  --remote-mode bearer --auth-token-file /run/credentials/corrtest-ui-token \
   --tls-cert /etc/oscar-corrtest/tls.crt --tls-key /etc/oscar-corrtest/tls.key
 ```
+
+`--remote-mode bearer` remains for machine-only endpoints such as a campaign
+worker: every request then needs `Authorization: Bearer`, and browsers cannot
+sign in. `--remote-mode trusted-proxy` requires explicit proxy CIDRs plus an
+exact identity header/value.
 
 ## Build, test, and package
 

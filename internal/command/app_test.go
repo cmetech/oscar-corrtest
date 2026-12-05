@@ -498,3 +498,22 @@ func TestServeCampaignWorkerFailsWhenWorkerCannotBeBuilt(t *testing.T) {
 		t.Fatalf("stderr=%q", stderr.String())
 	}
 }
+
+// OSC-474 AC-1: TLS alone serves the UI unauthenticated; no token flag is needed.
+func TestServeAllowsTLSWithoutRemoteMode(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	var got web.Options
+	serve := func(_ context.Context, options web.Options) error { got = options; return nil }
+	app := NewConfigured(&stdout, &stderr, version.Info{}, serve, nil, func(key string) string {
+		if key == "HOME" {
+			return "/tmp/corrtest-home"
+		}
+		return ""
+	})
+	if code := app.Run(context.Background(), []string{"serve", "--listen", "0.0.0.0:8787", "--tls-cert", "/cert.pem", "--tls-key", "/key.pem"}); code != 0 {
+		t.Fatalf("exit=%d stderr=%q", code, stderr.String())
+	}
+	if got.Security.Mode != web.SecurityNone || got.TLSCertFile != "/cert.pem" || !strings.Contains(stdout.String(), "https://") {
+		t.Fatalf("options=%+v stdout=%q", got, stdout.String())
+	}
+}

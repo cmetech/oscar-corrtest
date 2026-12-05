@@ -65,16 +65,19 @@ func apiError(w http.ResponseWriter, status int, code, message string) {
 	writeJSON(w, status, map[string]any{"error": map[string]string{"code": code, "message": message}})
 }
 
-// registerCampaignRoutes adds the JSON API. Every POST requires the Authorization
-// header; a session cookie alone is rejected so browsers cannot drive campaigns.
+// registerCampaignRoutes adds the JSON API. In bearer mode every route needs the
+// Authorization header (authHandler); otherwise POSTs run as "anonymous" from same-origin or non-browser callers.
 func registerCampaignRoutes(mux *http.ServeMux, data DataSource, workerMode bool) {
 	post := func(pattern string, h func(http.ResponseWriter, *http.Request, string)) {
 		mux.HandleFunc("POST "+pattern, func(w http.ResponseWriter, r *http.Request) {
 			id, ok := requestBearerIdentity(r)
 			if !ok {
-				w.Header().Set("WWW-Authenticate", `Bearer realm="oscar-corrtest"`)
-				apiError(w, http.StatusUnauthorized, "bearer_required", "this route requires an Authorization: Bearer header")
-				return
+				// No bearer mode (OSC-474): network reach is the boundary; still refuse cross-site browser posts.
+				if !sameOrigin(r) {
+					apiError(w, http.StatusForbidden, "cross_origin", "cross-origin requests are not allowed")
+					return
+				}
+				id = "anonymous"
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 			h(w, r, id)
@@ -229,11 +232,6 @@ func registerCampaignRoutes(mux *http.ServeMux, data DataSource, workerMode bool
 			}
 		})
 		mux.HandleFunc("GET /api/v1/campaign/runs/{id}/bundle", func(w http.ResponseWriter, r *http.Request) {
-			if _, ok := requestBearerIdentity(r); !ok {
-				w.Header().Set("WWW-Authenticate", `Bearer realm="oscar-corrtest"`)
-				apiError(w, http.StatusUnauthorized, "bearer_required", "this route requires an Authorization: Bearer header")
-				return
-			}
 			x, ok := data.(campaignExporter)
 			if !ok {
 				apiError(w, http.StatusNotFound, "not_implemented", "campaign bundle download is unavailable")

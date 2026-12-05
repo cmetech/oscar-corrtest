@@ -342,8 +342,8 @@ runtime-backed command (`commonConfigFlags`, `commands.go:508`).
 `--pipeline-mode` accepts exactly `publication_disabled`, `phase_a_audit_only`,
 `phase_b_dispatch`, `unknown` (`execution_commands.go:286`).
 
-Serve-flag safety rules (`app.go:185-229`): remote/TLS flags require
-`--remote-mode`; `bearer` requires TLS **and** exactly one credential reference
+Serve-flag safety rules (`app.go:185-229`): auth flags require
+`--remote-mode`; TLS flags work alone (HTTPS, no auth); `bearer` requires TLS **and** exactly one credential reference
 ≥16 bytes (`app.go:231-271`); `trusted-proxy` requires a canonical header, an
 exact value, and ≥1 CIDR, and rejects bearer flags. Serving unauthenticated on a
 non-loopback address prints an explicit warning (`app.go:160`).
@@ -510,8 +510,7 @@ exposes 8787).
 **Auth model** (`internal/web/auth.go`): three modes (`auth.go:20`) —
 `SecurityNone` (default; guarded by a strict Host allowlist when the listener is
 loopback, `server.go:1049`/`:1067`), `bearer` (TLS mandatory, token ≥16 bytes,
-8-hour HMAC session in an `HttpOnly; Secure; SameSite=Strict` cookie named
-`corrtest_session`, `auth.go:65`/`:150`), and `trusted-proxy` (canonical header
+`Authorization` header only, no browser login or session; used by campaign workers), and `trusted-proxy` (canonical header
 + exact value + peer-IP CIDR allowlist, `auth.go:30-33`). All mutating routes
 require a CSRF token (`csrfToken`/`validCSRF`, `server.go:995`/`:1011`) **and**
 same-origin (`sameOrigin`, `:1023`). Every HTML response carries a nonce-based

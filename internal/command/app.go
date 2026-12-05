@@ -227,14 +227,14 @@ func (a *App) runServe(ctx context.Context, args []string) int {
 type secretFlags struct{ env, file, systemd string }
 
 func (a *App) resolveServingSecurity(_ string, mode string, refs secretFlags, proxyHeader, proxyValue, trustedProxy, tlsCert, tlsKey string) (web.Security, error) {
-	if mode == "" {
-		if refs.env != "" || refs.file != "" || refs.systemd != "" || proxyHeader != "" || proxyValue != "" || trustedProxy != "" || tlsCert != "" || tlsKey != "" {
-			return web.Security{}, fmt.Errorf("remote authentication or TLS flags require --remote-mode")
-		}
-		return web.Security{}, nil
-	}
 	if (tlsCert == "") != (tlsKey == "") {
 		return web.Security{}, fmt.Errorf("--tls-cert and --tls-key must be provided together")
+	}
+	if mode == "" {
+		if refs.env != "" || refs.file != "" || refs.systemd != "" || proxyHeader != "" || proxyValue != "" || trustedProxy != "" {
+			return web.Security{}, fmt.Errorf("remote authentication flags require --remote-mode")
+		}
+		return web.Security{}, nil
 	}
 	switch mode {
 	case string(web.SecurityBearer):

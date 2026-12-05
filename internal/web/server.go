@@ -204,7 +204,7 @@ func NewHandlerWithCampaign(info version.Info, data DataSource, security Securit
 	if security.Mode == SecurityNone {
 		return base, nil
 	}
-	return newAuthHandler(base, security, time.Now), nil
+	return newAuthHandler(base, security), nil
 }
 
 func newHandler(info version.Info, tmpl *template.Template, static http.Handler, nonce nonceFunc) http.Handler {

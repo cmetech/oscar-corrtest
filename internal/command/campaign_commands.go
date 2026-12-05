@@ -36,15 +36,15 @@ type campaignFlags struct {
 func addCampaignFlags(f *flag.FlagSet) campaignFlags {
 	return campaignFlags{
 		server:    f.String("server", "", "CorrTest base URL (required)"),
-		tokenFile: f.String("token-file", "", "bearer token file (required)"),
+		tokenFile: f.String("token-file", "", "bearer token file, for servers in --remote-mode bearer"),
 		caFile:    f.String("ca-file", "", "CA bundle for the server certificate"),
 		output:    f.String("output", "human", "human or json"),
 	}
 }
 
 func (a *App) newCampaignClient(c campaignFlags) (*campaignClient, error) {
-	if *c.server == "" || *c.tokenFile == "" || !validOutput(*c.output) {
-		return nil, errors.New("--server and --token-file are required; --output must be human or json")
+	if *c.server == "" || !validOutput(*c.output) {
+		return nil, errors.New("--server is required; --output must be human or json")
 	}
 	u, err := url.Parse(*c.server)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
@@ -70,10 +70,6 @@ func (a *App) newCampaignClient(c campaignFlags) (*campaignClient, error) {
 
 // do sends one request; the token file is re-read every time and never printed.
 func (c *campaignClient) do(ctx context.Context, method, path string, body any) (*http.Response, error) {
-	tok, err := os.ReadFile(c.token) // #nosec G304 -- operator-supplied token path.
-	if err != nil {
-		return nil, fmt.Errorf("read token file: %w", err)
-	}
 	var rd io.Reader
 	if body != nil {
 		b, _ := json.Marshal(body)
@@ -83,7 +79,13 @@ func (c *campaignClient) do(ctx context.Context, method, path string, body any) 
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(tok)))
+	if c.token != "" {
+		tok, err := os.ReadFile(c.token) // #nosec G304 -- operator-supplied token path.
+		if err != nil {
+			return nil, fmt.Errorf("read token file: %w", err)
+		}
+		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(tok)))
+	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
