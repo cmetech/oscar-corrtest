@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a read-only Elastic (Kibana Cases) ticket backend to targets (OSC-478). `target add --ticket-backend elastic` stores a URL, CA and API-key reference; `doctor` reports whether the Cases API is reachable and readable; `ticket case` finds the case by OSCAR ticket ID or alert fingerprint and shows title, status, severity, comments and timestamps, or exits 4 with the last query. Only GET requests are sent. Adds migration 0014 (`targets.ticket_backend_json`).
+
 - Avoid redundant fan-in polls after the next burst's predecessor proof succeeds, while retaining fixed schedules, strict observation deadlines and the two-second send cutoff. Document the bounded mutable-state observation gap and keep fixture hold validation unchanged (OSC-419).
 
 - Count collection time within fan-in observation polling intervals while preserving serial queries, fixed offers and strict predecessor-proof deadlines (OSC-419).

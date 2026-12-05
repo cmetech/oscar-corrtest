@@ -19,6 +19,26 @@ The `public-v1` profile targets OSCAR's external middleware root (normally
 contract. Pointing the harness at an internal service URL bypasses the external
 authentication/RBAC surface and is not a valid production qualification.
 
+### Ticket backend (Elastic Cases)
+
+A target can carry a read-only ticket backend so CorrTest can confirm the case
+OSCAR opened really exists. Only `elastic` (Kibana Cases) is supported. Store a
+reference to a Kibana API key that can read cases; CorrTest never prints it and
+sends only GET requests.
+
+```bash
+export KIBANA_API_KEY='...'
+oscar-corrtest target add --name lab-a --url https://oscar.example/ext/mw --credential-env OSCAR_API_KEY \
+  --ticket-backend elastic --ticket-url https://kibana.example:5601 --ticket-credential-env KIBANA_API_KEY --ticket-ca-file /etc/ssl/lab-ca.pem
+oscar-corrtest doctor --target <target-id> --pipeline-mode phase_a_audit_only   # adds a "Ticket backend" line
+oscar-corrtest ticket case --target <target-id> --ticket-id <oscar-ticket-id> --wait 2m
+oscar-corrtest ticket case --target <target-id> --fingerprint <alert-fingerprint> --output json
+```
+
+OSCAR's ticket ID is the Kibana case ID. A fingerprint lookup searches case
+titles and descriptions and takes the newest match. If nothing matches within
+`--wait`, the command exits 4 and prints the last query it sent.
+
 ## Run and evidence
 
 ```bash

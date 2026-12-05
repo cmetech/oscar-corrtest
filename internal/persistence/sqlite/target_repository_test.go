@@ -90,3 +90,23 @@ func TestTargetRepositoryKeepsSeparateOrdinaryReceiverBinding(t *testing.T) {
 		t.Fatalf("listed binding lost: %+v %v", list, err)
 	}
 }
+
+func TestTargetRepositoryAC1KeepsElasticTicketBackendReference(t *testing.T) {
+	db := openRepositoryDatabase(t)
+	now := time.Now().UTC()
+	binding := domain.TicketBackendBinding{Kind: domain.TicketBackendElastic, URL: "https://kibana.example:5601", TLS: domain.TLSPolicy{CAPath: "/etc/ca.pem"}, Credential: domain.CredentialRef{Kind: domain.CredentialEnvironment, Reference: "KIBANA_API_KEY"}}
+	target := domain.Target{ID: "tgt_tickets", DisplayName: "Tickets", BaseURL: "https://public.example", APIProfile: "public-v1", TicketBackend: &binding, CreatedAt: now, UpdatedAt: now}
+	if err := db.CreateTarget(context.Background(), target); err != nil {
+		t.Fatal(err)
+	}
+	got, err := db.GetTarget(context.Background(), target.ID)
+	if err != nil || got.TicketBackend == nil || *got.TicketBackend != binding {
+		t.Fatalf("ticket backend lost: %+v %v", got, err)
+	}
+	bad := target
+	bad.ID, bad.DisplayName = "tgt_bad", "Bad"
+	bad.TicketBackend = &domain.TicketBackendBinding{Kind: domain.TicketBackendElastic, URL: "https://kibana.example"}
+	if err := db.CreateTarget(context.Background(), bad); err == nil {
+		t.Fatal("ticket backend without credential reference was accepted")
+	}
+}

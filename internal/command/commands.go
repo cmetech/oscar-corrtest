@@ -139,6 +139,12 @@ func (a *App) runDoctor(ctx context.Context, args []string) int {
 		if result.Detail != "" {
 			fmt.Fprintf(a.stdout, "Detail: %s\n", result.Detail)
 		}
+		if check := result.TicketBackend; check != nil {
+			fmt.Fprintf(a.stdout, "Ticket backend (%s): reachable=%t can-read-cases=%t\n", check.Kind, check.Reachable, check.CanReadCases)
+			if check.Detail != "" {
+				fmt.Fprintf(a.stdout, "Ticket backend detail: %s\n", check.Detail)
+			}
+		}
 	}
 	if !result.Compatible {
 		return 2
@@ -165,6 +171,13 @@ func (a *App) runTargetAdd(ctx context.Context, args []string) int {
 	receiverCA := flags.String("receiver-ca-file", "", "receiver custom CA path")
 	receiverInsecure := flags.Bool("receiver-insecure", false, "disable receiver TLS verification")
 	receiverValidity := flags.Int("receiver-validity-seconds", 0, "explicit native firing validity, 60–3600 seconds")
+	ticketKind := flags.String("ticket-backend", "", "ticket backend kind (elastic)")
+	ticketURL := flags.String("ticket-url", "", "ticket backend base URL (Kibana)")
+	ticketEnv := flags.String("ticket-credential-env", "", "ticket backend environment credential reference")
+	ticketFile := flags.String("ticket-credential-file", "", "ticket backend mounted credential reference")
+	ticketSystemd := flags.String("ticket-credential-systemd", "", "ticket backend systemd credential reference")
+	ticketCA := flags.String("ticket-ca-file", "", "ticket backend custom CA path")
+	ticketInsecure := flags.Bool("ticket-insecure", false, "disable ticket backend TLS verification")
 	output := flags.String("output", "human", "human or json")
 	if err := flags.Parse(args); err != nil {
 		return 2
@@ -210,13 +223,36 @@ func (a *App) runTargetAdd(ctx context.Context, args []string) int {
 			return 2
 		}
 	}
+	var ticketBackend *domain.TicketBackendBinding
+	if *ticketKind != "" || *ticketURL != "" || *ticketEnv != "" || *ticketFile != "" || *ticketSystemd != "" || *ticketCA != "" || *ticketInsecure {
+		ticketBackend = &domain.TicketBackendBinding{Kind: *ticketKind, URL: *ticketURL, TLS: domain.TLSPolicy{Insecure: *ticketInsecure, CAPath: *ticketCA}}
+		n := 0
+		for _, candidate := range []struct {
+			kind  domain.CredentialKind
+			value string
+		}{{domain.CredentialEnvironment, *ticketEnv}, {domain.CredentialFile, *ticketFile}, {domain.CredentialSystemd, *ticketSystemd}} {
+			if candidate.value != "" {
+				n++
+				ticketBackend.Credential = domain.CredentialRef{Kind: candidate.kind, Reference: candidate.value}
+			}
+		}
+		if n != 1 {
+			fmt.Fprintln(a.stderr, "ticket backend requires exactly one credential reference")
+			return 2
+		}
+		if err := ticketBackend.Validate(); err != nil {
+			fmt.Fprintln(a.stderr, err)
+			return 2
+		}
+	}
 	runtime, code := a.openRuntime(ctx, config.Overrides{ConfigPath: *configPath, DataDir: *dataDir})
 	if code != 0 {
 		return code
 	}
 	defer runtime.Close()
 	target, err := runtime.CreateTarget(ctx, domain.TargetInput{
-		DisplayName: *name, BaseURL: *baseURL, APIProfile: *apiProfile, OrdinaryWebhook: receiver,
+		TicketBackend: ticketBackend,
+		DisplayName:   *name, BaseURL: *baseURL, APIProfile: *apiProfile, OrdinaryWebhook: receiver,
 		TLS: domain.TLSPolicy{Insecure: *insecure, CAPath: *caFile}, Credential: credential,
 	})
 	if err != nil {
