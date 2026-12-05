@@ -51,6 +51,7 @@ type CapabilitySnapshot struct {
 	LabelsSurvived  bool   `json:"labelsSurvived"`
 	Compatibility   bool   `json:"compatibilityMode"`
 	ReadinessDetail string `json:"readinessDetail,omitempty"`
+	OSCARVersion    string `json:"oscarVersion,omitempty"`
 }
 
 type Options struct {

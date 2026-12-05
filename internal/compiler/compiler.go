@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,6 +22,8 @@ var patternCodes = map[string]string{"co_occurrence": "COOCCURRENCE", "flood": "
 
 type Capabilities struct {
 	PipelineMode string `json:"pipelineMode"`
+	// Notifiers is the target's notifier list; nil means unknown and skips the check.
+	Notifiers []string `json:"notifiers,omitempty"`
 }
 type MutationBudget struct{ Rules, Alerts int }
 type Plan struct {
@@ -140,6 +143,9 @@ func Compile(run domain.Run, input scenario.Scenario, capabilities Capabilities)
 		for _, notifier := range append(append([]string{}, source.SuppressForNotifiers...), source.TagForNotifiers...) {
 			if strings.TrimSpace(notifier) != notifier || notifier == "" || len(notifier) > scenario.MaxNotifierNameLength {
 				return Plan{}, fmt.Errorf("case %q contains an invalid notifier name", source.Name)
+			}
+			if capabilities.Notifiers != nil && !slices.Contains(capabilities.Notifiers, notifier) {
+				return Plan{}, fmt.Errorf("case %q names notifier %q, which the target does not have", source.Name, notifier)
 			}
 		}
 		caseCode, short := strings.ToUpper(source.Code), strings.ToUpper(run.ShortToken)

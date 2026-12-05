@@ -57,6 +57,7 @@ type Diagnostic struct {
 	LabelProbe     oscar.LabelProbeResult `json:"labelProbe"`
 	Compatible     bool                   `json:"compatible"`
 	Detail         string                 `json:"detail,omitempty"`
+	OSCARVersion   string                 `json:"oscarVersion"`
 }
 
 // Runtime owns one process's durable services.
@@ -233,7 +234,8 @@ func (r *Runtime) ExecuteBuiltin(ctx context.Context, targetID, pattern, pipelin
 	if err != nil {
 		return domain.Run{}, err
 	}
-	plan, err := compiler.Compile(run, scenario.Builtin(pattern), compiler.Capabilities{PipelineMode: pipelineMode})
+	document, capabilities := r.builtinForTarget(ctx, target, pattern, pipelineMode)
+	plan, err := compiler.Compile(run, document, capabilities)
 	if err != nil {
 		return run, err
 	}
@@ -272,7 +274,7 @@ func (r *Runtime) executeScenarioLocked(ctx context.Context, targetID string, do
 	if err != nil {
 		return domain.Run{}, err
 	}
-	plan, err := compiler.Compile(run, document, compiler.Capabilities{PipelineMode: pipelineMode})
+	plan, err := compiler.Compile(run, document, compiler.Capabilities{PipelineMode: pipelineMode, Notifiers: r.targetNotifiers(ctx, target, document)})
 	if err != nil {
 		return run, err
 	}
@@ -310,7 +312,8 @@ func (r *Runtime) StartBuiltin(ctx context.Context, targetID, pattern, pipelineM
 	if err != nil {
 		return domain.Run{}, err
 	}
-	plan, err := compiler.Compile(run, scenario.Builtin(pattern), compiler.Capabilities{PipelineMode: pipelineMode})
+	document, capabilities := r.builtinForTarget(ctx, target, pattern, pipelineMode)
+	plan, err := compiler.Compile(run, document, capabilities)
 	if err != nil {
 		release()
 		return domain.Run{}, err
@@ -360,7 +363,7 @@ func (r *Runtime) startScenario(ctx context.Context, targetID, scenarioID string
 	if err != nil {
 		return domain.Run{}, err
 	}
-	plan, err := compiler.Compile(run, document, compiler.Capabilities{PipelineMode: pipelineMode})
+	plan, err := compiler.Compile(run, document, compiler.Capabilities{PipelineMode: pipelineMode, Notifiers: r.targetNotifiers(ctx, target, document)})
 	if err != nil {
 		release()
 		return domain.Run{}, err
@@ -395,6 +398,35 @@ func (r *Runtime) CancelRun(ctx context.Context, runID string) error {
 	return nil
 }
 
+// targetNotifiers reads the target's notifier names when the document names any.
+// nil means unknown: the compiler then skips the notifier check.
+func (r *Runtime) targetNotifiers(ctx context.Context, target domain.Target, document scenario.Scenario) []string {
+	named := false
+	for _, item := range document.Cases {
+		named = named || len(item.TagForNotifiers)+len(item.SuppressForNotifiers) > 0
+	}
+	if !named {
+		return nil
+	}
+	client, err := r.newOSCARClient(target)
+	if err != nil {
+		return nil
+	}
+	names, err := client.NotifierNames(ctx)
+	if err != nil {
+		r.logger.Warn("OSCAR notifier list unavailable; notifier names unchecked", "target_id", target.ID, "error", err)
+		return nil
+	}
+	return names
+}
+
+// builtinForTarget swaps the built-in default notifier for one the target has.
+func (r *Runtime) builtinForTarget(ctx context.Context, target domain.Target, pattern, pipelineMode string) (scenario.Scenario, compiler.Capabilities) {
+	document := scenario.Builtin(pattern)
+	notifiers := r.targetNotifiers(ctx, target, document)
+	return scenario.PreferNotifier(document, notifiers), compiler.Capabilities{PipelineMode: pipelineMode, Notifiers: notifiers}
+}
+
 // Doctor performs the same rule-schema and label-survival preflight used by execution.
 func (r *Runtime) Doctor(ctx context.Context, targetID, pipelineMode string) (Diagnostic, error) {
 	target, err := r.GetTarget(ctx, targetID)
@@ -418,7 +450,7 @@ func (r *Runtime) Doctor(ctx context.Context, targetID, pipelineMode string) (Di
 }
 
 func (r *Runtime) diagnose(ctx context.Context, client *oscar.Client, target domain.Target, run domain.Run, plan compiler.Plan, pipelineMode string) Diagnostic {
-	result := Diagnostic{TargetID: target.ID, APIProfile: target.APIProfile, PipelineMode: pipelineMode, InputPath: client.InputPath(), InputEndpoint: client.InputEndpoint()}
+	result := Diagnostic{TargetID: target.ID, APIProfile: target.APIProfile, PipelineMode: pipelineMode, InputPath: client.InputPath(), InputEndpoint: client.InputEndpoint(), OSCARVersion: oscar.UnknownVersion}
 	if err := client.ValidateInputBudget(plan, 30*time.Second); err != nil {
 		result.Detail = err.Error()
 		return result
@@ -477,7 +509,7 @@ func (r *Runtime) diagnose(ctx context.Context, client *oscar.Client, target dom
 
 func (diagnostic Diagnostic) snapshot() runner.CapabilitySnapshot {
 	return runner.CapabilitySnapshot{APIProfile: diagnostic.APIProfile, PipelineMode: diagnostic.PipelineMode,
-		Ready: diagnostic.RuleValidation, LabelsSurvived: diagnostic.Compatible, Compatibility: diagnostic.Compatible, ReadinessDetail: diagnostic.Detail}
+		Ready: diagnostic.RuleValidation, LabelsSurvived: diagnostic.Compatible, Compatibility: diagnostic.Compatible, ReadinessDetail: diagnostic.Detail, OSCARVersion: diagnostic.OSCARVersion}
 }
 
 // Readiness returns the immutable startup readiness snapshot.
