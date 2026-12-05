@@ -112,8 +112,15 @@ oscar-corrtest serve --listen 0.0.0.0:8787 \
   --tls-cert /etc/oscar-corrtest/tls.crt --tls-key /etc/oscar-corrtest/tls.key
 ```
 
+Without auth on a non-loopback address, requests must use an IP address or a
+name listed with the repeatable `--allowed-host <name>` flag in the `Host`
+header; anything else gets `421 Misdirected Request`. This blocks DNS-rebinding
+pages. List every name operators or a reverse proxy use, for example
+`--allowed-host corrtest.example.internal`.
+
 Bearer mode is for machine-only endpoints such as a campaign worker. It requires
-TLS and an `Authorization: Bearer` header on every request; browsers cannot sign in:
+TLS and an `Authorization: Bearer` header on every request; browsers cannot sign in.
+`--campaign-worker` refuses to start without it:
 
 ```bash
 oscar-corrtest serve --listen 0.0.0.0:8787 --campaign-worker --remote-mode bearer \

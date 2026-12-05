@@ -148,6 +148,14 @@ func (a *App) runServe(ctx context.Context, args []string) int {
 	tlsCert := flags.String("tls-cert", "", "TLS certificate file")
 	tlsKey := flags.String("tls-key", "", "TLS private key file")
 	campaignConfig := flags.String("campaign-config", "", "campaign configuration JSON file")
+	var allowedHosts []string
+	flags.Func("allowed-host", "DNS name accepted in the Host header without auth; repeatable", func(v string) error {
+		if v == "" || strings.ContainsAny(v, ":/ ") {
+			return fmt.Errorf("--allowed-host takes a bare DNS name")
+		}
+		allowedHosts = append(allowedHosts, v)
+		return nil
+	})
 	campaignWorker := flags.Bool("campaign-worker", false, "serve the campaign worker API (/api/v1/campaign-worker)")
 	if err := flags.Parse(args); err != nil {
 		return 2
@@ -173,6 +181,10 @@ func (a *App) runServe(ctx context.Context, args []string) int {
 	security, err := a.resolveServingSecurity(settings.ListenAddress, *remoteMode, secretFlags{env: *authTokenEnv, file: *authTokenFile, systemd: *authTokenSystemd}, *proxyHeader, *proxyValue, *trustedProxy, *tlsCert, *tlsKey)
 	if err != nil {
 		fmt.Fprintf(a.stderr, "serve: %v\n", err)
+		return 2
+	}
+	if *campaignWorker && security.Mode != web.SecurityBearer {
+		fmt.Fprintln(a.stderr, "serve: --campaign-worker requires --remote-mode bearer")
 		return 2
 	}
 	if a.serve == nil {
@@ -217,7 +229,7 @@ func (a *App) runServe(ctx context.Context, args []string) int {
 		scheme = "https"
 	}
 	fmt.Fprintf(a.stdout, "listening on %s://%s\n", scheme, settings.ListenAddress)
-	if err := a.serve(ctx, web.Options{ListenAddress: settings.ListenAddress, Version: a.info, Data: application, Security: security, TLSCertFile: *tlsCert, TLSKeyFile: *tlsKey, Logger: a.logger, CampaignWorker: *campaignWorker, CampaignConfig: campaignSettings}); err != nil {
+	if err := a.serve(ctx, web.Options{ListenAddress: settings.ListenAddress, Version: a.info, Data: application, Security: security, TLSCertFile: *tlsCert, TLSKeyFile: *tlsKey, AllowedHosts: allowedHosts, Logger: a.logger, CampaignWorker: *campaignWorker, CampaignConfig: campaignSettings}); err != nil {
 		fmt.Fprintf(a.stderr, "serve: %v\n", err)
 		return 1
 	}

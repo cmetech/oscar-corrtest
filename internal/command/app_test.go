@@ -490,8 +490,14 @@ func TestServeCampaignWorkerFailsWhenWorkerCannotBeBuilt(t *testing.T) {
 	var stderr bytes.Buffer
 	open := func(context.Context, config.Settings) (ApplicationRuntime, error) { return &fakeRuntime{}, nil }
 	served := false
-	app := NewConfigured(io.Discard, &stderr, version.Info{}, func(context.Context, web.Options) error { served = true; return nil }, open, testGetenv)
-	if code := app.Run(context.Background(), []string{"serve", "--campaign-worker"}); code != 1 || served {
+	getenv := func(key string) string {
+		if key == "CORRTEST_AUTH" {
+			return "correct horse battery staple"
+		}
+		return testGetenv(key)
+	}
+	app := NewConfigured(io.Discard, &stderr, version.Info{}, func(context.Context, web.Options) error { served = true; return nil }, open, getenv)
+	if code := app.Run(context.Background(), []string{"serve", "--campaign-worker", "--remote-mode", "bearer", "--auth-token-env", "CORRTEST_AUTH", "--tls-cert", "/cert.pem", "--tls-key", "/key.pem"}); code != 1 || served {
 		t.Fatalf("code=%d served=%v stderr=%s", code, served, stderr.String())
 	}
 	if !strings.Contains(stderr.String(), "campaign-worker") {
@@ -515,5 +521,37 @@ func TestServeAllowsTLSWithoutRemoteMode(t *testing.T) {
 	}
 	if got.Security.Mode != web.SecurityNone || got.TLSCertFile != "/cert.pem" || !strings.Contains(stdout.String(), "https://") {
 		t.Fatalf("options=%+v stdout=%q", got, stdout.String())
+	}
+}
+
+// OSC-474 review: a campaign worker must never serve unauthenticated.
+func TestServeRefusesCampaignWorkerWithoutBearer(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	served := false
+	app := NewConfigured(&stdout, &stderr, version.Info{}, func(context.Context, web.Options) error { served = true; return nil }, nil, func(key string) string {
+		if key == "HOME" {
+			return "/tmp/corrtest-home"
+		}
+		return ""
+	})
+	if code := app.Run(context.Background(), []string{"serve", "--listen", "0.0.0.0:8787", "--campaign-worker"}); code != 2 || served || !strings.Contains(stderr.String(), "--campaign-worker requires --remote-mode bearer") {
+		t.Fatalf("code=%d served=%v stderr=%q", code, served, stderr.String())
+	}
+}
+
+func TestServePassesAllowedHosts(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	var got web.Options
+	app := NewConfigured(&stdout, &stderr, version.Info{}, func(_ context.Context, o web.Options) error { got = o; return nil }, nil, func(key string) string {
+		if key == "HOME" {
+			return "/tmp/corrtest-home"
+		}
+		return ""
+	})
+	if code := app.Run(context.Background(), []string{"serve", "--listen", "0.0.0.0:8787", "--allowed-host", "load.home.arpa", "--allowed-host", "corrtest.example.io"}); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, stderr.String())
+	}
+	if strings.Join(got.AllowedHosts, ",") != "load.home.arpa,corrtest.example.io" {
+		t.Fatalf("allowed=%v", got.AllowedHosts)
 	}
 }

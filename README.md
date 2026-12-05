@@ -219,6 +219,14 @@ oscar-corrtest serve --listen 0.0.0.0:8787 \
   --tls-cert /etc/oscar-corrtest/tls.crt --tls-key /etc/oscar-corrtest/tls.key
 ```
 
+Without auth on a non-loopback address, the server accepts only IP-address
+`Host` headers and DNS names you list with the repeatable `--allowed-host`
+flag. Other hosts get `421`, which blocks DNS-rebinding pages:
+
+```bash
+oscar-corrtest serve --listen 0.0.0.0:8787 --allowed-host corrtest.example.internal
+```
+
 `--remote-mode bearer` remains for machine-only endpoints such as a campaign
 worker: every request then needs `Authorization: Bearer`, and browsers cannot
 sign in. `--remote-mode trusted-proxy` requires explicit proxy CIDRs plus an

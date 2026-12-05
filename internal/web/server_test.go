@@ -1441,10 +1441,10 @@ func TestHostGuardSelectionMatchesActualListener(t *testing.T) {
 		want           int
 	}{
 		{"loopback guarded", "127.0.0.1:8787", http.StatusMisdirectedRequest},
-		{"wildcard unguarded", "0.0.0.0:8787", http.StatusOK},
+		{"wildcard rejects unlisted name", "0.0.0.0:8787", http.StatusMisdirectedRequest},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			handler := hostGuardForListener(next, test.listener, Security{})
+			handler := hostGuardForListener(next, test.listener, Security{}, nil)
 			request := httptest.NewRequest(http.MethodGet, "http://attacker.example:8787/", nil)
 			request.Host = "attacker.example:8787"
 			response := httptest.NewRecorder()
@@ -1453,6 +1453,38 @@ func TestHostGuardSelectionMatchesActualListener(t *testing.T) {
 				t.Fatalf("status=%d want=%d", response.Code, test.want)
 			}
 		})
+	}
+}
+
+// OSC-474: without auth, a non-loopback listener accepts IP-literal hosts and --allowed-host names only (DNS rebinding).
+func TestRemoteHostGuardAllowsIPsAndListedNames(t *testing.T) {
+	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	handler := hostGuardForListener(next, "192.168.0.222:8787", Security{}, []string{"load.home.arpa", "CorrTest.Example.io"})
+	for _, test := range []struct {
+		host string
+		want int
+	}{
+		{"192.168.0.222:8787", http.StatusOK},
+		{"10.0.0.5", http.StatusOK},
+		{"load.home.arpa:8787", http.StatusOK},
+		{"corrtest.example.io", http.StatusOK},
+		{"attacker.example:8787", http.StatusMisdirectedRequest},
+		{"", http.StatusMisdirectedRequest},
+	} {
+		request := httptest.NewRequest(http.MethodPost, "http://x/api/v1/campaign/runs", nil)
+		request.Host = test.host
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != test.want {
+			t.Errorf("host=%q status=%d want=%d", test.host, response.Code, test.want)
+		}
+	}
+	bearer := hostGuardForListener(next, "0.0.0.0:8787", Security{Mode: SecurityBearer}, nil)
+	request := httptest.NewRequest(http.MethodGet, "http://attacker.example/", nil)
+	response := httptest.NewRecorder()
+	bearer.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Errorf("bearer mode guarded: status=%d", response.Code)
 	}
 }
 

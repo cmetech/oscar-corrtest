@@ -59,7 +59,9 @@ type Options struct {
 	Security      Security
 	TLSCertFile   string
 	TLSKeyFile    string
-	Logger        *slog.Logger
+	// AllowedHosts are extra DNS names accepted in the Host header of an unauthenticated non-loopback listener.
+	AllowedHosts []string
+	Logger       *slog.Logger
 	// CampaignWorker enables the /api/v1/campaign-worker routes (needs a data source that implements campaignWorker).
 	CampaignWorker bool
 	// CampaignConfig is the validated --campaign-config; the campaign engine consumes it.
@@ -1307,7 +1309,7 @@ func loopbackHostGuard(next http.Handler, listenerAddress string) http.Handler {
 	})
 }
 
-func hostGuardForListener(next http.Handler, listenerAddress string, security Security) http.Handler {
+func hostGuardForListener(next http.Handler, listenerAddress string, security Security, allowedHosts []string) http.Handler {
 	if security.Mode != SecurityNone {
 		return next
 	}
@@ -1315,11 +1317,31 @@ func hostGuardForListener(next http.Handler, listenerAddress string, security Se
 	if err != nil {
 		return next
 	}
-	ip := net.ParseIP(host)
-	if ip == nil || !ip.IsLoopback() {
-		return next
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		return loopbackHostGuard(next, listenerAddress)
 	}
-	return loopbackHostGuard(next, listenerAddress)
+	return remoteHostGuard(next, allowedHosts)
+}
+
+// remoteHostGuard blocks DNS rebinding on an unauthenticated listener: a rebinding page
+// needs a DNS name, so IP-literal hosts pass and names must be listed with --allowed-host.
+func remoteHostGuard(next http.Handler, allowedHosts []string) http.Handler {
+	allowed := map[string]bool{}
+	for _, name := range allowedHosts {
+		allowed[strings.ToLower(strings.TrimSuffix(name, "."))] = true
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := r.Host
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+		host = strings.ToLower(strings.TrimSuffix(host, "."))
+		if host == "" || (net.ParseIP(host) == nil && !allowed[host]) {
+			http.Error(w, "request host is not allowed; add it with --allowed-host", http.StatusMisdirectedRequest)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func generateNonce() (string, error) {
@@ -1344,7 +1366,7 @@ func Run(ctx context.Context, opts Options) error {
 		_ = listener.Close()
 		return err
 	}
-	handler = hostGuardForListener(handler, listener.Addr().String(), opts.Security)
+	handler = hostGuardForListener(handler, listener.Addr().String(), opts.Security, opts.AllowedHosts)
 	if opts.Logger != nil {
 		handler = requestLogger(handler, opts.Logger)
 	}

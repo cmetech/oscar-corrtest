@@ -122,6 +122,7 @@ var helpTopics = map[string]helpTopic{
 			{"--listen <address>", "HTTP listen address (configuration default: 0.0.0.0:8787)."},
 			{"--config <path>", "Configuration file path."},
 			{"--data-dir <path>", "Local state directory containing the SQLite database and artifacts."},
+			{"--allowed-host <name>", "DNS name accepted in the Host header when serving without auth on a non-loopback address; repeatable. IP addresses are always accepted."},
 			{"--remote-mode <mode>", "Optional authentication: bearer (Authorization header only, no browser login; for campaign workers) or trusted-proxy."},
 			{"--auth-token-env <name>", "Environment variable containing the bearer token."},
 			{"--auth-token-file <path>", "Absolute file containing the bearer token."},
