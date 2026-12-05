@@ -171,6 +171,11 @@ func (m *Manager) Start(ctx context.Context, s workerapi.LaneSpec) (workerapi.La
 	if _, ok := m.lanes[s.ID]; ok {
 		return workerapi.LaneStatus{}, fmt.Errorf("%w: %s", workerapi.ErrLaneExists, s.ID)
 	}
+	if got, ok, err := m.store.LaneTarget(ctx, s.ID); err != nil {
+		return workerapi.LaneStatus{}, err
+	} else if ok && got != want {
+		return workerapi.LaneStatus{}, fmt.Errorf("%w: lane %s is bound to %q", workerapi.ErrTargetMismatch, s.ID, got)
+	}
 	if err := m.store.RecordLaneTarget(ctx, s.ID, want, m.bootID, m.clock.Now().UTC()); err != nil {
 		return workerapi.LaneStatus{}, err
 	}

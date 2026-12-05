@@ -354,8 +354,8 @@ func (r *Runtime) createReservedRun(ctx context.Context, targetID, scenarioID st
 }
 
 // PendingRecovery explains why a standalone CLI run must not start on
-// targetID: a held reservation or an unfinished campaign (AC-6). Empty means
-// none.
+// targetID: a reservation held on it, or any unfinished campaign (legacy rows
+// carry no target) (AC-6). Empty means none.
 func (r *Runtime) PendingRecovery(ctx context.Context, targetID string) (string, error) {
 	held, err := r.database.TargetReservations(ctx, targetID)
 	if err != nil {

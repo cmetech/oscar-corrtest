@@ -189,3 +189,21 @@ func TestLaneRecordsTargetAndRecoveryRefusesAnother(t *testing.T) {
 		t.Fatalf("resolve-all on the recorded target: %+v %v", res, err)
 	}
 }
+
+// TestLaneTargetBindingIsNotRebound is AC-4c: a lane id already bound to one
+// target (for example after a crash before its first send) is never admitted
+// against another target in a later boot.
+func TestLaneTargetBindingIsNotRebound(t *testing.T) {
+	_, clk, st, _ := newMgr(t)
+	ctx := context.Background()
+	if err := st.RecordLaneTarget(ctx, "r9-baseline", "oscar.home.arpa:8443", "old-boot", clk.Now()); err != nil {
+		t.Fatal(err)
+	}
+	other, snd := restart(st, clk, "https://oscar01.home.arpa:8443")
+	if _, err := other.Start(ctx, bootSpec(other, "r9-baseline", "https://oscar01.home.arpa:8443", time.Hour)); !errors.Is(err, workerapi.ErrTargetMismatch) {
+		t.Fatalf("rebinding Start: %v", err)
+	}
+	if h, _, _ := st.LaneTarget(ctx, "r9-baseline"); h != "oscar.home.arpa:8443" || len(snd.sends) != 0 {
+		t.Fatalf("binding changed to %q or traffic sent", h)
+	}
+}

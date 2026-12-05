@@ -317,9 +317,10 @@ func (a *App) runViaService(ctx context.Context, svc *serviceClient, target, mod
 		fmt.Fprintf(a.stderr, "run: %v\n", err)
 		return 3
 	}
-	run, err := svc.waitRun(ctx, run.ID)
+	id := run.ID
+	run, err := svc.waitRun(ctx, id)
 	if err != nil {
-		fmt.Fprintf(a.stderr, "run %s: %v\n", run.ID, err)
+		fmt.Fprintf(a.stderr, "run %s: %v; the run continues in the service: 'runs stop %s' stops it\n", id, err, id)
 		return 3
 	}
 	return a.printRun(run, output)

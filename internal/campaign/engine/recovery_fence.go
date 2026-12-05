@@ -52,7 +52,8 @@ func (r *run) confirmLaneStopped(ctx context.Context, boot string) error {
 	if !res.Fenced || res.BootID == "" || res.LaneID != r.laneID {
 		return fmt.Errorf("fence %s was not acknowledged (%+v)", r.laneID, res)
 	}
-	r.event(ctx, "campaign.recovery", "info", "worker confirmed lane stopped and fenced", res)
+	r.event(ctx, "campaign.recovery", "info", "worker confirmed lane stopped and fenced",
+		map[string]any{"fence": res, "dispatchBootId": boot, "workerRestarted": res.BootID != boot})
 	return nil
 }
 

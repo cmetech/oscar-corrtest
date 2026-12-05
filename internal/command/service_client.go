@@ -141,7 +141,7 @@ func (a *App) serviceFor(ctx context.Context, settings config.Settings, lockErr 
 	}
 	svc := newServiceClient(settings.ListenAddress)
 	if err := svc.ready(ctx); err != nil {
-		fmt.Fprintf(a.stderr, "%s: no service answers at %s (%v) and another CorrTest process holds the state directory\n", serviceNotRunning, svc.base, err)
+		fmt.Fprintf(a.stderr, "%s: no service answers at %s (%v); %v\n", serviceNotRunning, svc.base, err, lockErr)
 		return nil
 	}
 	return svc

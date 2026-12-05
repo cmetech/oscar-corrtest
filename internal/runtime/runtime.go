@@ -289,13 +289,12 @@ func (r *Runtime) executeScenarioLocked(ctx context.Context, targetID string, do
 	if err != nil {
 		return domain.Run{}, err
 	}
-	create := r.createReservedRun
-	if !standalone {
-		create = func(ctx context.Context, targetID, scenarioID string) (domain.Run, error) {
-			return r.history.CreateRun(ctx, targetID, scenarioID, r.version)
-		}
+	var run domain.Run
+	if standalone {
+		run, err = r.createReservedRun(ctx, targetID, "")
+	} else {
+		run, err = r.history.CreateRun(ctx, targetID, "", r.version)
 	}
-	run, err := create(ctx, targetID, "")
 	if err != nil {
 		return domain.Run{}, err
 	}
