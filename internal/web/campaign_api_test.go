@@ -77,6 +77,9 @@ func (f *fakeWorkerData) Stop(_ context.Context, id string) (workerapi.LaneStatu
 func (f *fakeWorkerData) ResolveAll(context.Context, string) (workerapi.ResolveResult, error) {
 	return workerapi.ResolveResult{Resolved: 3, Remaining: 1}, nil
 }
+func (f *fakeWorkerData) Fence(_ context.Context, id string) (workerapi.FenceResult, error) {
+	return workerapi.FenceResult{LaneID: id, BootID: "b1", Fenced: true}, nil
+}
 func (f *fakeWorkerData) Status(_ context.Context, id string) (workerapi.LaneStatus, error) {
 	if id == "nope" {
 		return workerapi.LaneStatus{}, workerapi.ErrLaneNotFound

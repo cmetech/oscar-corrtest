@@ -34,8 +34,9 @@ func (c *fakeClock) SleepUntil(ctx context.Context, t time.Time) bool {
 }
 
 type memStore struct {
-	mu   sync.Mutex
-	rows map[string]map[int]*domain.LaneRow
+	mu      sync.Mutex
+	rows    map[string]map[int]*domain.LaneRow
+	targets map[string]string
 }
 
 func (s *memStore) Intent(_ context.Context, id string, e lane.Event, at time.Time) error {
@@ -59,6 +60,21 @@ func (s *memStore) Outcome(_ context.Context, id string, seq int, o lane.Outcome
 	r := s.rows[id][seq]
 	r.Done, r.SentAt, r.Status, r.ErrorClass, r.Missed = true, o.SentAt, o.Status, o.ErrorClass, o.Missed
 	return nil
+}
+func (s *memStore) RecordLaneTarget(_ context.Context, laneID, host, _ string, _ time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.targets == nil {
+		s.targets = map[string]string{}
+	}
+	s.targets[laneID] = host
+	return nil
+}
+func (s *memStore) LaneTarget(_ context.Context, laneID string) (string, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	h, ok := s.targets[laneID]
+	return h, ok, nil
 }
 func (s *memStore) LaneLedger(_ context.Context, id string) ([]domain.LaneRow, error) {
 	s.mu.Lock()
@@ -134,6 +150,13 @@ func fireN(t *testing.T, clk *fakeClock, snd *fakeSender, n int) {
 	}
 }
 
+// bootSpec is spec addressed to m's current boot, as the controller sends it.
+func bootSpec(m *Manager, id, url string, dur time.Duration) workerapi.LaneSpec {
+	s := spec(id, url, dur)
+	s.ExpectedBootID = m.BootID()
+	return s
+}
+
 func spec(id, url string, dur time.Duration) workerapi.LaneSpec {
 	p, _ := json.Marshal(workerapi.BaselineParams{TargetURL: url, Seed: 1, Duration: dur, Baseline: scenario.BaselineSpec{
 		Rate: 1, UniqueRatio: 1, PoolSize: 1, Instances: 1, Severity: map[string]float64{"critical": 1}, ResolveAfter: time.Hour}})
@@ -154,7 +177,7 @@ func waitFor(t *testing.T, what string, f func() bool) {
 func TestOrphanStopAfter30sWithoutHeartbeat(t *testing.T) {
 	m, clk, st, snd := newMgr(t)
 	ctx := context.Background()
-	if _, err := m.Start(ctx, spec("r1-baseline", "https://oscar.home.arpa:8443/", 10*time.Second)); err != nil {
+	if _, err := m.Start(ctx, bootSpec(m, "r1-baseline", "https://oscar.home.arpa:8443/", 10*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	fireN(t, clk, snd, 10)
@@ -187,7 +210,7 @@ func TestOrphanStopAfter30sWithoutHeartbeat(t *testing.T) {
 func TestHeartbeatKeepsLaneRunning(t *testing.T) {
 	m, clk, _, _ := newMgr(t)
 	ctx := context.Background()
-	if _, err := m.Start(ctx, spec("r1-baseline", "https://oscar.home.arpa:8443", time.Hour)); err != nil {
+	if _, err := m.Start(ctx, bootSpec(m, "r1-baseline", "https://oscar.home.arpa:8443", time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	n := 0
@@ -206,7 +229,7 @@ func TestHeartbeatKeepsLaneRunning(t *testing.T) {
 func TestResolveAllIdempotent(t *testing.T) {
 	m, clk, _, snd := newMgr(t)
 	ctx := context.Background()
-	if _, err := m.Start(ctx, spec("r1-baseline", "https://oscar.home.arpa:8443", 5*time.Second)); err != nil {
+	if _, err := m.Start(ctx, bootSpec(m, "r1-baseline", "https://oscar.home.arpa:8443", 5*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	fireN(t, clk, snd, 5)
@@ -225,7 +248,7 @@ func TestResolveAllIdempotent(t *testing.T) {
 
 func TestRejectsMismatchedTarget(t *testing.T) {
 	m, _, _, _ := newMgr(t)
-	if _, err := m.Start(context.Background(), spec("r1-baseline", "https://evil.example:8443", time.Hour)); err == nil {
+	if _, err := m.Start(context.Background(), bootSpec(m, "r1-baseline", "https://evil.example:8443", time.Hour)); err == nil {
 		t.Fatal("expected host mismatch error")
 	}
 }
@@ -233,10 +256,10 @@ func TestRejectsMismatchedTarget(t *testing.T) {
 func TestRejectsSecondLane(t *testing.T) {
 	m, _, _, _ := newMgr(t)
 	ctx := context.Background()
-	if _, err := m.Start(ctx, spec("r1-baseline", "https://oscar.home.arpa:8443", time.Hour)); err != nil {
+	if _, err := m.Start(ctx, bootSpec(m, "r1-baseline", "https://oscar.home.arpa:8443", time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	_, err := m.Start(ctx, spec("r2-baseline", "https://oscar.home.arpa:8443", time.Hour))
+	_, err := m.Start(ctx, bootSpec(m, "r2-baseline", "https://oscar.home.arpa:8443", time.Hour))
 	if err == nil || !errors.Is(err, workerapi.ErrLaneExists) {
 		t.Fatalf("err=%v", err)
 	}
@@ -245,7 +268,7 @@ func TestRejectsSecondLane(t *testing.T) {
 func TestLedgerStreamsRows(t *testing.T) {
 	m, clk, _, snd := newMgr(t)
 	ctx := context.Background()
-	_, _ = m.Start(ctx, spec("r1-baseline", "https://oscar.home.arpa:8443", 2*time.Second))
+	_, _ = m.Start(ctx, bootSpec(m, "r1-baseline", "https://oscar.home.arpa:8443", 2*time.Second))
 	fireN(t, clk, snd, 2)
 	var b safeBuf
 	if err := m.Ledger(ctx, "r1-baseline", &b); err != nil {
@@ -274,7 +297,7 @@ func (s *safeBuf) lines() (n int) {
 func TestResolveAllRecoversAfterRestart(t *testing.T) {
 	m, clk, st, snd := newMgr(t)
 	ctx := context.Background()
-	if _, err := m.Start(ctx, spec("r1-baseline", "https://oscar.home.arpa:8443", 3*time.Second)); err != nil {
+	if _, err := m.Start(ctx, bootSpec(m, "r1-baseline", "https://oscar.home.arpa:8443", 3*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	fireN(t, clk, snd, 3)
@@ -292,7 +315,7 @@ func TestResolveAllRecoversAfterRestart(t *testing.T) {
 	if res, _ := m2.ResolveAll(ctx, "r1-baseline"); res.Resolved != 0 || res.Remaining != 0 {
 		t.Fatalf("second res=%+v", res)
 	}
-	if _, err := m2.Start(ctx, spec("r1-baseline", "https://oscar.home.arpa:8443", time.Hour)); !errors.Is(err, workerapi.ErrLaneExists) {
+	if _, err := m2.Start(ctx, bootSpec(m2, "r1-baseline", "https://oscar.home.arpa:8443", time.Hour)); !errors.Is(err, workerapi.ErrLaneExists) {
 		t.Fatalf("reused lane id err=%v", err)
 	}
 	if _, err := m2.Start(ctx, workerapi.LaneSpec{ID: "x", CampaignID: "y", Kind: "baseline"}); err == nil {

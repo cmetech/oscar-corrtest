@@ -1066,6 +1066,12 @@ type laneStore struct {
 func (s laneStore) LaneLedger(ctx context.Context, id string) ([]domain.LaneRow, error) {
 	return s.db.LaneLedger(ctx, id)
 }
+func (s laneStore) RecordLaneTarget(ctx context.Context, id, host, boot string, at time.Time) error {
+	return s.db.RecordLaneTarget(ctx, id, host, boot, at)
+}
+func (s laneStore) LaneTarget(ctx context.Context, id string) (string, bool, error) {
+	return s.db.LaneTarget(ctx, id)
+}
 
 func (h *harness) run(ctx context.Context) error {
 	return New(h.deps, h.clock).Run(ctx, h.id, runtime.CampaignOptions{Scenario: h.s, Trigger: "cli", RunBy: "agent"})
