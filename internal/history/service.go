@@ -110,6 +110,7 @@ func (s *Service) CreateTarget(ctx context.Context, input domain.TargetInput) (d
 	now := s.now().UTC()
 	target := domain.Target{
 		OrdinaryWebhook: input.OrdinaryWebhook,
+		TicketBackend:   input.TicketBackend,
 		ID:              id,
 		DisplayName:     input.DisplayName,
 		BaseURL:         input.BaseURL,

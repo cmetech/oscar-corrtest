@@ -59,7 +59,16 @@ type Diagnostic struct {
 	Detail         string                 `json:"detail,omitempty"`
 	OSCARVersion   string                 `json:"oscarVersion"`
 	// NotifierWarning says why notifier names went unchecked, when they did.
-	NotifierWarning string `json:"notifierWarning,omitempty"`
+	NotifierWarning string              `json:"notifierWarning,omitempty"`
+	TicketBackend   *TicketBackendCheck `json:"ticketBackend,omitempty"`
+}
+
+// TicketBackendCheck reports whether the target's ticket backend can be read.
+type TicketBackendCheck struct {
+	Kind         string `json:"kind"`
+	Reachable    bool   `json:"reachable"`
+	CanReadCases bool   `json:"canReadCases"`
+	Detail       string `json:"detail,omitempty"`
 }
 
 // Runtime owns one process's durable services.
@@ -458,7 +467,42 @@ func (r *Runtime) Doctor(ctx context.Context, targetID, pipelineMode string) (Di
 	if err != nil {
 		return Diagnostic{}, err
 	}
-	return r.diagnose(ctx, client, target, run, plan, pipelineMode), nil
+	result := r.diagnose(ctx, client, target, run, plan, pipelineMode)
+	if target.TicketBackend != nil {
+		result.TicketBackend = r.checkTicketBackend(ctx, *target.TicketBackend)
+	}
+	return result, nil
+}
+
+func (r *Runtime) checkTicketBackend(ctx context.Context, binding domain.TicketBackendBinding) *TicketBackendCheck {
+	check := &TicketBackendCheck{Kind: binding.Kind}
+	cases, err := oscar.NewElasticCases(binding, oscar.Options{HarnessVersion: r.version, Getenv: r.getenv})
+	if err == nil {
+		err = cases.CheckAccess(ctx)
+	}
+	var machine *oscar.MachineError
+	check.Reachable = err == nil || (errors.As(err, &machine) && machine.StatusCode != 0)
+	check.CanReadCases = err == nil
+	if err != nil {
+		check.Detail = err.Error()
+	}
+	return check
+}
+
+// FindTicketCase reads the case OSCAR created in the target's ticket backend.
+func (r *Runtime) FindTicketCase(ctx context.Context, targetID string, lookup oscar.CaseLookup, wait time.Duration) (oscar.TicketCase, error) {
+	target, err := r.GetTarget(ctx, targetID)
+	if err != nil {
+		return oscar.TicketCase{}, err
+	}
+	if target.TicketBackend == nil {
+		return oscar.TicketCase{}, fmt.Errorf("target %s has no ticket backend", targetID)
+	}
+	cases, err := oscar.NewElasticCases(*target.TicketBackend, oscar.Options{HarnessVersion: r.version, Getenv: r.getenv})
+	if err != nil {
+		return oscar.TicketCase{}, err
+	}
+	return cases.FindCase(ctx, lookup, wait)
 }
 
 func (r *Runtime) diagnose(ctx context.Context, client *oscar.Client, target domain.Target, run domain.Run, plan compiler.Plan, pipelineMode string) Diagnostic {

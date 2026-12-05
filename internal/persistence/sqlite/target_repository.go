@@ -21,6 +21,7 @@ func (d *Database) CreateTarget(ctx context.Context, target domain.Target) error
 	}
 	input := domain.TargetInput{
 		OrdinaryWebhook: target.OrdinaryWebhook,
+		TicketBackend:   target.TicketBackend,
 		DisplayName:     target.DisplayName,
 		BaseURL:         target.BaseURL,
 		APIProfile:      target.APIProfile,
@@ -45,12 +46,20 @@ func (d *Database) CreateTarget(ctx context.Context, target domain.Target) error
 		}
 		receiver = string(raw)
 	}
+	var ticketBackend any
+	if target.TicketBackend != nil {
+		raw, err := json.Marshal(target.TicketBackend)
+		if err != nil {
+			return err
+		}
+		ticketBackend = string(raw)
+	}
 	_, err := d.db.ExecContext(ctx, `INSERT INTO targets(
         id, display_name, base_url, api_profile, tls_insecure, ca_path,
-        credential_kind, credential_ref, created_at, updated_at, ordinary_webhook_json
-    ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        credential_kind, credential_ref, created_at, updated_at, ordinary_webhook_json, ticket_backend_json
+    ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		target.ID, target.DisplayName, target.BaseURL, target.APIProfile, target.TLS.Insecure,
-		ca, kind, ref, formatTime(target.CreatedAt), formatTime(target.UpdatedAt), receiver)
+		ca, kind, ref, formatTime(target.CreatedAt), formatTime(target.UpdatedAt), receiver, ticketBackend)
 	if err != nil {
 		return fmt.Errorf("create target: %w", err)
 	}
@@ -92,17 +101,17 @@ func (d *Database) ListTargets(ctx context.Context) ([]domain.Target, error) {
 }
 
 const targetSelect = `SELECT id, display_name, base_url, api_profile, tls_insecure,
-    ca_path, credential_kind, credential_ref, created_at, updated_at, ordinary_webhook_json FROM targets`
+    ca_path, credential_kind, credential_ref, created_at, updated_at, ordinary_webhook_json, ticket_backend_json FROM targets`
 
 type rowScanner interface{ Scan(...any) error }
 
 func scanTarget(row rowScanner) (domain.Target, error) {
 	var target domain.Target
 	var insecure bool
-	var ca, kind, ref, receiver sql.NullString
+	var ca, kind, ref, receiver, ticketBackend sql.NullString
 	var created, updated string
 	err := row.Scan(&target.ID, &target.DisplayName, &target.BaseURL, &target.APIProfile, &insecure,
-		&ca, &kind, &ref, &created, &updated, &receiver)
+		&ca, &kind, &ref, &created, &updated, &receiver, &ticketBackend)
 	if err != nil {
 		return domain.Target{}, err
 	}
@@ -115,6 +124,16 @@ func scanTarget(row rowScanner) (domain.Target, error) {
 			return domain.Target{}, err
 		}
 		target.OrdinaryWebhook = &binding
+	}
+	if ticketBackend.Valid {
+		var binding domain.TicketBackendBinding
+		if err := json.Unmarshal([]byte(ticketBackend.String), &binding); err != nil {
+			return domain.Target{}, err
+		}
+		if err := binding.Validate(); err != nil {
+			return domain.Target{}, err
+		}
+		target.TicketBackend = &binding
 	}
 	target.TLS = domain.TLSPolicy{Insecure: insecure, CAPath: ca.String}
 	target.Credential = domain.CredentialRef{Kind: domain.CredentialKind(kind.String), Reference: ref.String}

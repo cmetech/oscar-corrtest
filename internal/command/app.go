@@ -108,6 +108,8 @@ func (a *App) Run(ctx context.Context, args []string) int {
 		return a.runRuns(ctx, args[1:])
 	case "doctor":
 		return a.runDoctor(ctx, args[1:])
+	case "ticket":
+		return a.runTicket(ctx, args[1:])
 	case "cleanup":
 		return a.runCleanup(ctx, args[1:])
 	case "retention":

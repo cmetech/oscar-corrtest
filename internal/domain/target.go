@@ -59,8 +59,31 @@ func (binding OrdinaryWebhookBinding) Validate() error {
 	return nil
 }
 
+// TicketBackendElastic reads OSCAR tickets as Kibana Cases.
+const TicketBackendElastic = "elastic"
+
+// TicketBackendBinding is a read-only ticketing-system endpoint used to verify
+// tickets OSCAR created. It stores a credential reference, never the key.
+type TicketBackendBinding struct {
+	Kind       string        `json:"kind"`
+	URL        string        `json:"url"`
+	TLS        TLSPolicy     `json:"tls"`
+	Credential CredentialRef `json:"credential"`
+}
+
+func (binding TicketBackendBinding) Validate() error {
+	if binding.Kind != TicketBackendElastic {
+		return fmt.Errorf("unsupported ticket backend kind %q", binding.Kind)
+	}
+	if binding.Credential.Kind == "" {
+		return fmt.Errorf("ticket backend requires a credential reference")
+	}
+	return TargetInput{DisplayName: "ticket backend", BaseURL: binding.URL, TLS: binding.TLS, Credential: binding.Credential}.Validate()
+}
+
 type TargetInput struct {
 	OrdinaryWebhook *OrdinaryWebhookBinding `json:"ordinaryWebhook,omitempty"`
+	TicketBackend   *TicketBackendBinding   `json:"ticketBackend,omitempty"`
 	DisplayName     string                  `json:"displayName"`
 	BaseURL         string                  `json:"baseUrl"`
 	APIProfile      string                  `json:"apiProfile,omitempty"`
@@ -72,6 +95,11 @@ type TargetInput struct {
 func (input TargetInput) Validate() error {
 	if input.OrdinaryWebhook != nil {
 		if err := input.OrdinaryWebhook.Validate(); err != nil {
+			return err
+		}
+	}
+	if input.TicketBackend != nil {
+		if err := input.TicketBackend.Validate(); err != nil {
 			return err
 		}
 	}
@@ -113,6 +141,7 @@ func (input TargetInput) Validate() error {
 // Target is the durable, sanitized OSCAR endpoint metadata.
 type Target struct {
 	OrdinaryWebhook *OrdinaryWebhookBinding `json:"ordinaryWebhook,omitempty"`
+	TicketBackend   *TicketBackendBinding   `json:"ticketBackend,omitempty"`
 	ID              string                  `json:"id"`
 	DisplayName     string                  `json:"displayName"`
 	BaseURL         string                  `json:"baseUrl"`
