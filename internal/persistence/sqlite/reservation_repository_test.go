@@ -101,10 +101,10 @@ func TestUpgradeWithOutstandingLegacyRows(t *testing.T) {
 	d := &Database{db: db}
 	var n int
 	for q, want := range map[string]int{
-		`SELECT count(*) FROM campaigns`:                               2,
+		`SELECT count(*) FROM campaigns`:                                    2,
 		`SELECT count(*) FROM campaign_mutations WHERE restored_at IS NULL`: 1,
-		`SELECT count(*) FROM campaign_lane_ledger`:                    1,
-		`SELECT count(*) FROM target_reservations`:                     0,
+		`SELECT count(*) FROM campaign_lane_ledger`:                         1,
+		`SELECT count(*) FROM target_reservations`:                          0,
 	} {
 		if err := db.QueryRow(q).Scan(&n); err != nil || n != want {
 			t.Fatalf("%s = %d (%v), want %d", q, n, err, want)
