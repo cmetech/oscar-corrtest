@@ -39,26 +39,40 @@ const pruneReservations = `DELETE FROM target_reservations WHERE
 // ReserveTarget atomically records a reservation, or returns ErrTargetReserved
 // naming the holder.
 func (d *Database) ReserveTarget(ctx context.Context, targetID, ownerID, kind string, at time.Time) error {
+	return d.campaignTx(ctx, func(tx *sql.Tx) error { return reserveTarget(ctx, tx, targetID, ownerID, kind, at) })
+}
+
+// CreateCampaignReserved creates a campaign and its exclusive target
+// reservation in one transaction: neither exists without the other.
+func (d *Database) CreateCampaignReserved(ctx context.Context, c domain.Campaign, targetID string) error {
+	return d.campaignTx(ctx, func(tx *sql.Tx) error {
+		if err := reserveTarget(ctx, tx, targetID, c.ID, ReservationCampaign, c.StartedAt); err != nil {
+			return err
+		}
+		return createCampaign(ctx, tx, c)
+	})
+}
+
+func reserveTarget(ctx context.Context, tx *sql.Tx, targetID, ownerID, kind string, at time.Time) error {
 	if kind != ReservationCampaign && kind != ReservationRun {
 		return fmt.Errorf("unknown reservation kind %q", kind)
 	}
-	return d.campaignTx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, pruneReservations); err != nil {
-			return fmt.Errorf("prune reservations: %w", err)
-		}
-		held, err := reservations(ctx, tx, targetID)
-		if err != nil {
-			return err
-		}
-		for _, h := range held {
-			if h.OwnerID != ownerID && (kind == ReservationCampaign || h.Kind == ReservationCampaign) {
-				return fmt.Errorf("%w by %s %s until its cleanup is verified", ErrTargetReserved, h.Kind, h.OwnerID)
-			}
-		}
-		_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO target_reservations(target_id, owner_id, kind, created_at) VALUES(?, ?, ?, ?)`,
-			targetID, ownerID, kind, formatTime(at))
+	if _, err := tx.ExecContext(ctx, pruneReservations); err != nil {
+		return fmt.Errorf("prune reservations: %w", err)
+	}
+	held, err := reservations(ctx, tx, targetID)
+	if err != nil {
 		return err
-	})
+	}
+	for _, h := range held {
+		if h.OwnerID != ownerID && (kind == ReservationCampaign || h.Kind == ReservationCampaign) {
+			return fmt.Errorf("%w by %s %s until its cleanup is verified", ErrTargetReserved, h.Kind, h.OwnerID)
+		}
+	}
+	_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO target_reservations(target_id, owner_id, kind, created_at) VALUES(?, ?, ?, ?)`,
+		targetID, ownerID, kind, formatTime(at))
+	return err
+	return err
 }
 
 // TargetReservations returns the reservations still held on targetID (every

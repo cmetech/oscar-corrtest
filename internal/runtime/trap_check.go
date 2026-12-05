@@ -81,7 +81,7 @@ func (r *Runtime) StartTrapCheck(ctx context.Context, targetID string, options T
 	if err != nil {
 		return domain.Run{}, err
 	}
-	run, err := r.history.CreateRun(ctx, targetID, "", r.version)
+	run, err := r.createReservedRun(ctx, targetID, "")
 	if err != nil {
 		return domain.Run{}, err
 	}

@@ -93,7 +93,7 @@ func (r *Runtime) StartTrapLoad(ctx context.Context, targetID string, o TrapLoad
 	if r.closing || len(r.active) > 0 {
 		return domain.Run{}, errors.Join(fmt.Errorf("wait for the active run and its cleanup before starting an SNMP load"), sender.Close())
 	}
-	run, err := r.history.CreateRun(ctx, targetID, "", r.version)
+	run, err := r.createReservedRun(ctx, targetID, "")
 	if err != nil {
 		return domain.Run{}, errors.Join(err, sender.Close())
 	}

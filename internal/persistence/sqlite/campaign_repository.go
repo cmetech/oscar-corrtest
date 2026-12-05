@@ -13,23 +13,16 @@ import (
 )
 
 func (d *Database) CreateCampaign(ctx context.Context, c domain.Campaign) error {
-	if err := d.Ready(); err != nil {
-		return fmt.Errorf("database is read-only: %w", err)
-	}
-	tx, err := d.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("begin campaign create: %w", err)
-	}
-	defer tx.Rollback()
-	_, err = tx.ExecContext(ctx, `INSERT INTO campaigns(id, scenario_id, scenario_hash, custom, trigger, run_by, trigger_identity, status, started_at)
+	return d.campaignTx(ctx, func(tx *sql.Tx) error { return createCampaign(ctx, tx, c) })
+}
+
+func createCampaign(ctx context.Context, tx *sql.Tx, c domain.Campaign) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO campaigns(id, scenario_id, scenario_hash, custom, trigger, run_by, trigger_identity, status, started_at)
         VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`, c.ID, c.ScenarioID, c.ScenarioHash, c.Custom, c.Trigger, c.RunBy, c.TriggerIdentity, string(c.Status), formatTime(c.StartedAt))
 	if err != nil {
 		return fmt.Errorf("insert campaign: %w", err)
 	}
-	if err := campaignEvent(ctx, tx, c.ID, "campaign.created", "info", "campaign created", nil, c.StartedAt); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return campaignEvent(ctx, tx, c.ID, "campaign.created", "info", "campaign created", nil, c.StartedAt)
 }
 
 func campaignEvent(ctx context.Context, tx *sql.Tx, id, typ, level, summary string, detail json.RawMessage, at time.Time) error {

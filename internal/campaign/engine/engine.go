@@ -179,6 +179,9 @@ type Engine struct {
 
 var _ runtime.CampaignEngine = (*Engine)(nil)
 
+// CampaignTargetID is the target this engine's campaigns reserve.
+func (e *Engine) CampaignTargetID() string { return e.d.TargetID }
+
 // New returns an engine. clock drives every phase, cadence and timestamp.
 func New(d Deps, clock lane.Clock) *Engine {
 	if d.CampaignNotifier == "" {

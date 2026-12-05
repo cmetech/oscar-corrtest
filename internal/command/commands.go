@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"net/http"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"time"
@@ -311,6 +313,8 @@ func (a *App) runRuns(ctx context.Context, args []string) int {
 		return a.runRunsShow(ctx, args[1:])
 	case "delete":
 		return a.runRunsDelete(ctx, args[1:])
+	case "stop":
+		return a.runRunsStop(ctx, args[1:])
 	default:
 		return a.commandUsageError("runs", fmt.Sprintf("unknown runs action %q", args[0]))
 	}
@@ -351,6 +355,37 @@ func (a *App) runRunsDelete(ctx context.Context, args []string) int {
 	return 0
 }
 
+// runRunsStop asks the service, which owns every active run, to stop one; the
+// run then cleans up and reports its final cleanup status (AC-3).
+func (a *App) runRunsStop(ctx context.Context, args []string) int {
+	flags := flag.NewFlagSet("runs stop", flag.ContinueOnError)
+	flags.SetOutput(a.stderr)
+	configPath, dataDir := commonConfigFlags(flags)
+	output := flags.String("output", "human", "human or json")
+	runID, err := parseSinglePositional(flags, args)
+	if err != nil {
+		return 2
+	}
+	if runID == "" || !validOutput(*output) {
+		fmt.Fprintln(a.stderr, "usage: oscar-corrtest runs stop [--output human|json] <run-id>")
+		return 2
+	}
+	svc, code := a.serviceOnly(ctx, config.Overrides{ConfigPath: *configPath, DataDir: *dataDir})
+	if code != 0 {
+		return code
+	}
+	var run domain.Run
+	if err := svc.call(ctx, http.MethodPost, "/api/v1/runs/"+url.PathEscape(runID)+"/stop", map[string]string{}, &run); err != nil {
+		fmt.Fprintf(a.stderr, "runs stop: %v\n", err)
+		return 1
+	}
+	if *output == "json" {
+		return a.writeJSON(run)
+	}
+	fmt.Fprintf(a.stdout, "Stop requested for %s: status %s, cleanup %s; 'runs show %s' reports when cleanup completes\n", run.ID, run.Status, run.CleanupStatus, run.ID)
+	return 0
+}
+
 func (a *App) runRunsList(ctx context.Context, args []string) int {
 	flags := flag.NewFlagSet("runs list", flag.ContinueOnError)
 	flags.SetOutput(a.stderr)
@@ -370,12 +405,24 @@ func (a *App) runRunsList(ctx context.Context, args []string) int {
 		fmt.Fprintln(a.stderr, "runs list contains an invalid filter or output format")
 		return 2
 	}
-	runtime, code := a.openRuntime(ctx, config.Overrides{ConfigPath: *configPath, DataDir: *dataDir})
+	runtime, svc, code := a.openOrService(ctx, config.Overrides{ConfigPath: *configPath, DataDir: *dataDir})
 	if code != 0 {
 		return code
 	}
-	defer runtime.Close()
-	runs, err := runtime.ListRuns(ctx, filter)
+	var runs []domain.Run
+	var err error
+	if svc != nil {
+		q := url.Values{}
+		for k, v := range map[string]string{"target": filter.TargetID, "status": string(filter.Status), "verdict": string(filter.Verdict), "cleanup": string(filter.CleanupStatus), "pattern": filter.Pattern} {
+			if v != "" {
+				q.Set(k, v)
+			}
+		}
+		err = svc.call(ctx, http.MethodGet, "/api/v1/runs?"+q.Encode(), nil, &runs)
+	} else {
+		defer runtime.Close()
+		runs, err = runtime.ListRuns(ctx, filter)
+	}
 	if err != nil {
 		fmt.Fprintf(a.stderr, "runs list: %v\n", err)
 		return 1
@@ -406,12 +453,17 @@ func (a *App) runRunsShow(ctx context.Context, args []string) int {
 		fmt.Fprintln(a.stderr, "usage: oscar-corrtest runs show [--output human|json] <run-id>")
 		return 2
 	}
-	runtime, code := a.openRuntime(ctx, config.Overrides{ConfigPath: *configPath, DataDir: *dataDir})
+	runtime, svc, code := a.openOrService(ctx, config.Overrides{ConfigPath: *configPath, DataDir: *dataDir})
 	if code != 0 {
 		return code
 	}
-	defer runtime.Close()
-	run, err := runtime.GetRun(ctx, runID)
+	var run domain.Run
+	if svc != nil {
+		err = svc.call(ctx, http.MethodGet, "/api/v1/runs/"+url.PathEscape(runID), nil, &run)
+	} else {
+		defer runtime.Close()
+		run, err = runtime.GetRun(ctx, runID)
+	}
 	if err != nil {
 		fmt.Fprintf(a.stderr, "runs show: %v\n", err)
 		return 1
