@@ -18,7 +18,7 @@ SQLite schema, and its own service installer.
 ## 1. End-to-end lifecycle
 
 ```
-target add ──► doctor ──► plan (compile, offline) ──► run ──► evidence ──► cleanup
+target add ──► doctor ──► plan (compile; read-only notifier lookup) ──► run ──► evidence ──► cleanup
 ```
 
 1. **Target** — `oscar-corrtest target add --name … --url https://oscar/ext/mw
@@ -46,7 +46,8 @@ target add ──► doctor ──► plan (compile, offline) ──► run ─�
 
 3. **Plan** — `oscar-corrtest plan builtin:flood --target … --pipeline-mode
    phase_b_dispatch`. `compiler.Compile` (`internal/compiler/compiler.go:73`)
-   is completely offline: no OSCAR contact, no persistence
+   makes no persistence and no OSCAR mutation; when the scenario names notifiers,
+   the runtime first reads `GET /api/v1/notifiers` (read-only)
    (`runtime.go:156` / `:169`). It produces an immutable `Plan` with a SHA-256
    `Digest` over its own canonical JSON (`compiler.go:186-192`), a
    `MutationBudget{Rules, Alerts}`, per-case rule + alert payloads, and
