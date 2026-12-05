@@ -63,7 +63,7 @@ func NewElasticCases(binding domain.TicketBackendBinding, options Options) (*Ela
 		return nil, err
 	}
 	baseURL, _ := url.Parse(binding.URL)
-	credential, err := resolveCredential(binding.Credential, options.Getenv)
+	credential, err := ResolveCredential(binding.Credential, options.Getenv)
 	if err != nil {
 		return nil, err
 	}
