@@ -1,0 +1,116 @@
+scenario alerting-day-control@v1 seed=20261113 hash=b6355431bc90f1f29ec705e0d06d4f718b4d0509b60a0dadc25fcb14bb1346dd
+worker events=60001 firings=31500 resolves=28501 tickets=563 digest=f89be89a1ae111de4a56e04b2f85f95f0cfaf6df6593578dbc952394b09c9293
+controller rate=0.0000 spike=0.0000
+corr item setA co_occurrence:builtin ticket=false alerts=4
+corr item setA flood:builtin ticket=false alerts=10
+corr item setA sequence:builtin ticket=false alerts=5
+corr item setA persistence:builtin ticket=false alerts=3
+corr item setA absence:builtin ticket=false alerts=9
+corr item setA parent_child:builtin ticket=false alerts=4
+corr item setA cross_source:builtin ticket=false alerts=5
+corr item setA threshold:builtin ticket=false alerts=6
+corr item setA flood:basic ticket=false alerts=10
+corr item setA flood:advanced ticket=false alerts=11
+corr item setA co_occurrence:basic ticket=false alerts=4
+corr item setA co_occurrence:advanced ticket=false alerts=6
+corr item setA sequence:basic ticket=false alerts=5
+corr item setA sequence:advanced ticket=false alerts=5
+corr item setA persistence:basic ticket=false alerts=3
+corr item setA persistence:advanced ticket=false alerts=3
+corr item setA absence:basic ticket=false alerts=9
+corr item setA absence:advanced ticket=false alerts=8
+corr item setA parent_child:basic ticket=false alerts=4
+corr item setA parent_child:advanced ticket=false alerts=4
+corr item setA cross_source:basic ticket=false alerts=5
+corr item setA cross_source:advanced ticket=false alerts=5
+corr item setA threshold:basic ticket=false alerts=6
+corr item setA threshold:advanced ticket=false alerts=7
+corr item setB co_occurrence:builtin ticket=false alerts=4
+corr item setB flood:builtin ticket=true alerts=10
+corr item setB sequence:builtin ticket=false alerts=5
+corr item setB persistence:builtin ticket=false alerts=3
+corr item setB absence:builtin ticket=false alerts=9
+corr item setB parent_child:builtin ticket=false alerts=4
+corr item setB cross_source:builtin ticket=false alerts=5
+corr item setB threshold:builtin ticket=true alerts=6
+standing members=2000
+1h0m0s correlation co_occurrence-basic alerts=4 doc=39f11d147e3d
+1h10m30s correlation threshold-basic alerts=6 doc=c1dbd0e73680
+1h12m0s correlation co_occurrence-basic alerts=4 doc=39f11d147e3d
+1h13m30s correlation flood-basic alerts=10 doc=0fe8a89fde6b
+1h15m0s correlation sequence-basic alerts=5 doc=d8c242e238bc
+1h16m30s correlation persistence-basic alerts=3 doc=1c5bc742d199
+1h18m0s correlation absence-basic alerts=9 doc=bd8a1cfb4683
+1h19m30s correlation parent_child-basic alerts=4 doc=7e0aea074e1f
+1h1m30s correlation flood-basic alerts=10 doc=0fe8a89fde6b
+1h21m0s correlation cross_source-basic alerts=5 doc=66f6455c9c77
+1h22m30s correlation threshold-basic alerts=6 doc=c1dbd0e73680
+1h24m0s correlation co_occurrence-basic alerts=4 doc=39f11d147e3d
+1h25m30s correlation flood-basic alerts=10 doc=0fe8a89fde6b
+1h27m0s correlation sequence-basic alerts=5 doc=d8c242e238bc
+1h28m30s correlation persistence-basic alerts=3 doc=1c5bc742d199
+1h30m0s correlation absence-basic alerts=9 doc=bd8a1cfb4683
+1h31m30s correlation parent_child-basic alerts=4 doc=7e0aea074e1f
+1h33m0s correlation cross_source-basic alerts=5 doc=66f6455c9c77
+1h34m30s correlation threshold-basic alerts=6 doc=c1dbd0e73680
+1h36m0s correlation co_occurrence-basic alerts=4 doc=39f11d147e3d
+1h37m30s correlation flood-basic alerts=10 doc=0fe8a89fde6b
+1h39m0s correlation sequence-basic alerts=5 doc=d8c242e238bc
+1h3m0s correlation sequence-basic alerts=5 doc=d8c242e238bc
+1h40m30s correlation persistence-basic alerts=3 doc=1c5bc742d199
+1h42m0s correlation absence-basic alerts=9 doc=bd8a1cfb4683
+1h43m30s correlation parent_child-basic alerts=4 doc=7e0aea074e1f
+1h45m0s correlation cross_source-basic alerts=5 doc=66f6455c9c77
+1h46m30s correlation threshold-basic alerts=6 doc=c1dbd0e73680
+1h48m0s correlation co_occurrence-basic alerts=4 doc=39f11d147e3d
+1h49m30s correlation flood-basic alerts=10 doc=0fe8a89fde6b
+1h4m30s correlation persistence-basic alerts=3 doc=1c5bc742d199
+1h51m0s correlation sequence-basic alerts=5 doc=d8c242e238bc
+1h52m30s correlation persistence-basic alerts=3 doc=1c5bc742d199
+1h54m0s correlation absence-basic alerts=9 doc=bd8a1cfb4683
+1h55m30s correlation parent_child-basic alerts=4 doc=7e0aea074e1f
+1h57m0s correlation cross_source-basic alerts=5 doc=66f6455c9c77
+1h58m30s correlation threshold-basic alerts=6 doc=c1dbd0e73680
+1h6m0s correlation absence-basic alerts=9 doc=bd8a1cfb4683
+1h7m30s correlation parent_child-basic alerts=4 doc=7e0aea074e1f
+1h9m0s correlation cross_source-basic alerts=5 doc=66f6455c9c77
+2h0m0s correlation co_occurrence-basic alerts=4 doc=39f11d147e3d
+2h10m30s correlation threshold-basic alerts=6 doc=c1dbd0e73680
+2h12m0s correlation co_occurrence-basic alerts=4 doc=39f11d147e3d
+2h13m30s correlation flood-basic alerts=10 doc=0fe8a89fde6b
+2h15m0s correlation sequence-basic alerts=5 doc=d8c242e238bc
+2h16m30s correlation persistence-basic alerts=3 doc=1c5bc742d199
+2h18m0s correlation absence-basic alerts=9 doc=bd8a1cfb4683
+2h19m30s correlation parent_child-basic alerts=4 doc=7e0aea074e1f
+2h1m30s correlation flood-basic alerts=10 doc=0fe8a89fde6b
+2h21m0s correlation cross_source-basic alerts=5 doc=66f6455c9c77
+2h22m30s correlation threshold-basic alerts=6 doc=c1dbd0e73680
+2h24m0s correlation co_occurrence-basic alerts=4 doc=39f11d147e3d
+2h25m30s correlation flood-basic alerts=10 doc=0fe8a89fde6b
+2h27m0s correlation sequence-basic alerts=5 doc=d8c242e238bc
+2h28m30s correlation persistence-basic alerts=3 doc=1c5bc742d199
+2h3m0s correlation sequence-basic alerts=5 doc=d8c242e238bc
+2h4m30s correlation persistence-basic alerts=3 doc=1c5bc742d199
+2h6m0s correlation absence-basic alerts=9 doc=bd8a1cfb4683
+2h7m30s correlation parent_child-basic alerts=4 doc=7e0aea074e1f
+2h9m0s correlation cross_source-basic alerts=5 doc=66f6455c9c77
+30m0s correlation co_occurrence-basic alerts=4 doc=39f11d147e3d
+31m30s correlation flood-basic alerts=10 doc=b3f720258313
+33m0s correlation sequence-basic alerts=5 doc=d8c242e238bc
+34m30s correlation persistence-basic alerts=3 doc=1c5bc742d199
+36m0s correlation absence-basic alerts=9 doc=bd8a1cfb4683
+37m30s correlation parent_child-basic alerts=4 doc=7e0aea074e1f
+39m0s correlation cross_source-basic alerts=5 doc=66f6455c9c77
+40m30s correlation threshold-basic alerts=6 doc=a1817e22bbf2
+42m0s correlation flood-basic alerts=10 doc=b3f720258313
+43m30s correlation flood-advanced alerts=11 doc=b09b1b99ad4d
+45m0s correlation co_occurrence-basic alerts=4 doc=39f11d147e3d
+46m30s correlation co_occurrence-advanced alerts=6 doc=05e53246046c
+48m0s correlation sequence-basic alerts=5 doc=d8c242e238bc
+49m30s correlation sequence-advanced alerts=5 doc=62652b97d912
+51m0s correlation persistence-basic alerts=3 doc=1c5bc742d199
+52m30s correlation persistence-advanced alerts=3 doc=aca0f0672920
+54m0s correlation absence-basic alerts=9 doc=bd8a1cfb4683
+55m30s correlation absence-advanced alerts=8 doc=d97ea30e058d
+57m0s correlation parent_child-basic alerts=4 doc=7e0aea074e1f
+58m30s correlation parent_child-advanced alerts=4 doc=31fb9b5aeda3

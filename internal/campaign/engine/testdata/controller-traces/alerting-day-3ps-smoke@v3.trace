@@ -1,0 +1,66 @@
+scenario alerting-day-3ps-smoke@v3 seed=20261113 hash=77288fbbde3eda203f174c2fb7a22cbde4e3cdcc4ce778fbee59df45012e28da
+worker events=4467 firings=2249 resolves=2218 tickets=20 digest=29e78ca087938099880af7e4ed980a0b5611a826e04997ec15005364582158bd
+controller rate=0.3308 spike=0.5308
+corr item setA flood:builtin ticket=false alerts=10
+corr item setB threshold:builtin ticket=true alerts=6
+task request at=1m0s runs=1
+task request at=2m0s runs=1
+task request at=3m0s runs=1
+task request at=4m0s runs=1
+task request at=5m0s runs=3
+task request at=6m0s runs=1
+task request at=7m0s runs=1
+receiver probe at=1m0s
+receiver probe at=1m20s
+receiver probe at=1m40s
+receiver probe at=2m0s
+receiver probe at=2m20s
+receiver probe at=2m40s
+receiver probe at=3m0s
+receiver probe at=3m20s
+receiver probe at=5m40s
+receiver probe at=6m0s
+receiver probe at=6m20s
+receiver probe at=8m40s
+receiver probe at=9m0s
+receiver probe at=9m20s
+receiver probe at=9m40s
+receiver probe at=10m0s
+maintenance window 8m0s-11m0s
+fingerprint round devices corrtest-fp-merge-1 corrtest-fp-split-1
+10m12.5s native native-escalate firing Campaign-trace-run-native-escalate-2-e2 startsAt=8m2.5s
+10m45s resend Campaign-trace-run-resend-time-1 startsAt=1m0s
+11m17.5s native native-escalate resolve Campaign-trace-run-native-escalate-1-e2 startsAt=7m30s
+11m17.5s native native-escalate resolve Campaign-trace-run-native-escalate-2-e2 startsAt=8m2.5s
+11m17.5s resend Campaign-trace-run-resend-time-2 startsAt=1m0s
+1m0s correlation flood-basic alerts=10 doc=8e50fb321c9a
+1m0s native native-escalate firing Campaign-trace-run-native-escalate-1-e1 startsAt=1m0s
+1m32.5s native native-escalate firing Campaign-trace-run-native-escalate-2-e1 startsAt=1m32.5s
+2m0s correlation threshold-basic alerts=6 doc=5c611fa9a2bc
+2m25s correlation threshold-basic alerts=6 doc=5c611fa9a2bc
+2m37.5s resend Campaign-trace-run-resend-time-2 startsAt=1m0s
+2m5s resend Campaign-trace-run-resend-time-1 startsAt=1m0s
+3m0s correlation flood-basic alerts=10 doc=8e50fb321c9a
+3m10s native native-escalate firing Campaign-trace-run-native-escalate-1-e1 startsAt=1m0s
+3m42.5s native native-escalate firing Campaign-trace-run-native-escalate-2-e1 startsAt=1m32.5s
+4m0s correlation flood-basic alerts=10 doc=8e50fb321c9a
+4m15s resend Campaign-trace-run-resend-time-1 startsAt=1m0s
+4m23s correlation threshold-basic alerts=6 doc=5c611fa9a2bc
+4m36s correlation threshold-basic alerts=6 doc=5c611fa9a2bc
+4m47.5s resend Campaign-trace-run-resend-time-2 startsAt=1m0s
+5m0s correlation flood-basic alerts=10 doc=8e50fb321c9a
+5m20s native native-escalate firing Campaign-trace-run-native-escalate-1-e1 startsAt=1m0s
+5m52.5s native native-escalate firing Campaign-trace-run-native-escalate-2-e1 startsAt=1m32.5s
+6m0s correlation flood-basic alerts=10 doc=8e50fb321c9a
+6m25s resend Campaign-trace-run-resend-time-1 startsAt=1m0s
+6m57.5s resend Campaign-trace-run-resend-time-2 startsAt=1m0s
+7m0s correlation threshold-basic alerts=6 doc=5c611fa9a2bc
+7m13s correlation flood-basic alerts=10 doc=8e50fb321c9a
+7m30s native native-escalate firing Campaign-trace-run-native-escalate-1-e2 startsAt=7m30s
+7m30s native native-escalate resolve Campaign-trace-run-native-escalate-1-e1 startsAt=1m0s
+7m36s correlation threshold-basic alerts=6 doc=5c611fa9a2bc
+8m2.5s native native-escalate firing Campaign-trace-run-native-escalate-2-e2 startsAt=8m2.5s
+8m2.5s native native-escalate resolve Campaign-trace-run-native-escalate-2-e1 startsAt=1m32.5s
+8m35s resend Campaign-trace-run-resend-time-1 startsAt=1m0s
+9m40s native native-escalate firing Campaign-trace-run-native-escalate-1-e2 startsAt=7m30s
+9m7.5s resend Campaign-trace-run-resend-time-2 startsAt=1m0s

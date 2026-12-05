@@ -1,0 +1,10 @@
+scenario alerting-day-smoke@v3 seed=20261113 hash=fcfe1bf9685846e2875373dffc848d73e7f3725d52a0844e66c60191559d3b9b
+worker events=2392 firings=1200 resolves=1192 tickets=2 digest=1569e114d9a1640877b0c1b141d36d752209d9f67c5e598f389607a0bf5ab9c0
+controller rate=0.0154 spike=0.0154
+corr item setA flood:builtin ticket=false alerts=10
+standing members=100
+2m0s correlation flood-basic alerts=10 doc=b3f720258313
+6m0s resend Campaign-trace-run-resend-time-1 startsAt=6m0s
+6m0s resend Campaign-trace-run-resend-time-2 startsAt=6m0s
+8m10s resend Campaign-trace-run-resend-time-1 startsAt=6m0s
+8m10s resend Campaign-trace-run-resend-time-2 startsAt=6m0s
