@@ -62,27 +62,10 @@ func New(target domain.Target, options Options) (*Client, error) {
 	}
 	httpClient := options.HTTPClient
 	if httpClient == nil {
-		transport := http.DefaultTransport.(*http.Transport).Clone()
-		tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12} // #nosec G402 -- TLS verification remains enabled unless target explicitly opts out.
-		if target.TLS.Insecure {
-			tlsConfig.InsecureSkipVerify = true // #nosec G402 -- explicit per-target operator choice, surfaced in sanitized metadata.
+		httpClient, err = httpClientFor(target.TLS, "target")
+		if err != nil {
+			return nil, err
 		}
-		if target.TLS.CAPath != "" {
-			pem, readErr := os.ReadFile(target.TLS.CAPath) // #nosec G304 -- operator-selected absolute CA path is the target contract.
-			if readErr != nil {
-				return nil, fmt.Errorf("read target CA: %w", readErr)
-			}
-			pool, poolErr := x509.SystemCertPool()
-			if poolErr != nil {
-				pool = x509.NewCertPool()
-			}
-			if !pool.AppendCertsFromPEM(pem) {
-				return nil, fmt.Errorf("target CA file contains no certificates")
-			}
-			tlsConfig.RootCAs = pool
-		}
-		transport.TLSClientConfig = tlsConfig
-		httpClient = &http.Client{Transport: transport, Timeout: 30 * time.Second}
 	}
 	pollInterval := options.PollInterval
 	if pollInterval <= 0 {
@@ -721,4 +704,27 @@ type notificationWire struct {
 // DoJSON is the exported form of doJSON so sibling packages reuse TLS, credentials and response caps.
 func (c *Client) DoJSON(ctx context.Context, method, path string, query url.Values, in, out any) error {
 	return c.doJSON(ctx, method, path, query, in, out)
+}
+
+// httpClientFor builds a TLS 1.2+ client honouring an explicit insecure flag or
+// custom CA. label names the endpoint in errors ("target", "ticket backend").
+func httpClientFor(policy domain.TLSPolicy, label string) (*http.Client, error) {
+	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: policy.Insecure} // #nosec G402 -- verification stays on unless the operator explicitly opts out per endpoint.
+	if policy.CAPath != "" {
+		pem, err := os.ReadFile(policy.CAPath) // #nosec G304 -- operator-selected absolute CA path is the endpoint contract.
+		if err != nil {
+			return nil, fmt.Errorf("read %s CA: %w", label, err)
+		}
+		pool, poolErr := x509.SystemCertPool()
+		if poolErr != nil {
+			pool = x509.NewCertPool()
+		}
+		if !pool.AppendCertsFromPEM(pem) {
+			return nil, fmt.Errorf("%s CA file contains no certificates", label)
+		}
+		tlsConfig.RootCAs = pool
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.TLSClientConfig = tlsConfig
+	return &http.Client{Transport: transport, Timeout: 30 * time.Second}, nil
 }

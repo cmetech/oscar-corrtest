@@ -2,15 +2,12 @@ package oscar
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 
@@ -72,24 +69,9 @@ func NewElasticCases(binding domain.TicketBackendBinding, options Options) (*Ela
 	}
 	httpClient := options.HTTPClient
 	if httpClient == nil {
-		tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: binding.TLS.Insecure} // #nosec G402 -- explicit per-backend operator choice.
-		if binding.TLS.CAPath != "" {
-			pem, readErr := os.ReadFile(binding.TLS.CAPath) // #nosec G304 -- operator-selected absolute CA path.
-			if readErr != nil {
-				return nil, fmt.Errorf("read ticket backend CA: %w", readErr)
-			}
-			pool, poolErr := x509.SystemCertPool()
-			if poolErr != nil {
-				pool = x509.NewCertPool()
-			}
-			if !pool.AppendCertsFromPEM(pem) {
-				return nil, fmt.Errorf("ticket backend CA file contains no certificates")
-			}
-			tlsConfig.RootCAs = pool
+		if httpClient, err = httpClientFor(binding.TLS, "ticket backend"); err != nil {
+			return nil, err
 		}
-		transport := http.DefaultTransport.(*http.Transport).Clone()
-		transport.TLSClientConfig = tlsConfig
-		httpClient = &http.Client{Transport: transport, Timeout: 30 * time.Second}
 	}
 	pollInterval := options.PollInterval
 	if pollInterval <= 0 {
