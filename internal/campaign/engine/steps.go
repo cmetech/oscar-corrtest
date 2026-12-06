@@ -536,7 +536,7 @@ func (r *stepRun) restoreAll(ctx context.Context) (domain.CleanupStatus, []strin
 	ctx = context.WithoutCancel(ctx)
 	open, err := r.store().OpenMutations(ctx, r.id)
 	if err != nil {
-		return domain.CleanupUnknown, []string{"open mutations: " + err.Error()}
+		return domain.CleanupUnknown, []string{r.redactText("open mutations: " + err.Error())}
 	}
 	open = slices.DeleteFunc(open, func(m domain.CampaignMutation) bool { return !isStepKind(m.Kind) })
 	if len(open) == 0 {
@@ -561,8 +561,9 @@ func (r *stepRun) restoreAll(ctx context.Context) (domain.CleanupStatus, []strin
 			}
 		}
 	}
-	for _, d := range dirty {
-		r.event(ctx, "campaign.cleanup", "error", d, nil)
+	for i, d := range dirty {
+		dirty[i] = r.redactText(d) // persisted in the card and dirty list (AC-5)
+		r.event(ctx, "campaign.cleanup", "error", dirty[i], nil)
 	}
 	switch {
 	case unknown:

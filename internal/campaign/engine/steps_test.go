@@ -368,6 +368,39 @@ func TestUnverifiedCleanupIsUnknown(t *testing.T) {
 	}
 }
 
+// TestDirtyCleanupTextIsSanitized is AC-5: a refused cleanup whose error
+// echoes a stored credential or a URL query is redacted in the dirty list.
+func TestDirtyCleanupTextIsSanitized(t *testing.T) {
+	h := newStepHarness(t)
+	call := scenario.Step{Name: "make", Type: scenario.StepAPICall, Effect: scenario.EffectOwned,
+		Call: &scenario.APICall{Method: "POST", Path: "/api/v1/things", Cleanup: &scenario.Request{Method: "DELETE", Path: "/api/v1/things/{prefix}"}}}
+	h.e.d.Steps = leakOnDelete{h.fake}
+	c, _ := h.run(stepFile([]scenario.Step{call}, nil, nil))
+	if c.Cleanup != domain.CleanupDirty {
+		t.Fatalf("cleanup %s, want DIRTY", c.Cleanup)
+	}
+	var card struct {
+		Dirty []string `json:"dirty"`
+	}
+	_ = json.Unmarshal(c.Scorecard, &card)
+	if len(card.Dirty) == 0 {
+		t.Fatal("no dirty entries")
+	}
+	if raw := string(c.Scorecard) + strings.Join(card.Dirty, "|"); strings.Contains(raw, "sekret") || strings.Contains(raw, "q=echo") {
+		t.Fatalf("dirty text not redacted: %v", card.Dirty)
+	}
+}
+
+type leakOnDelete struct{ *stepFake }
+
+func (l leakOnDelete) Call(ctx context.Context, method, path string, body any) (int, []byte, error) {
+	if method == http.MethodDelete {
+		return 500, nil, &oscar.MachineError{Operation: "DELETE " + path, StatusCode: 500, Code: "http_error",
+			Detail: "token sekret-value rejected at https://o.example/x?q=echo"}
+	}
+	return l.stepFake.Call(ctx, method, path, body)
+}
+
 type timeoutOnDelete struct{ *stepFake }
 
 func (t timeoutOnDelete) Call(ctx context.Context, method, path string, body any) (int, []byte, error) {
