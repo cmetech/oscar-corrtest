@@ -285,9 +285,10 @@ var helpTopics = map[string]helpTopic{
 		commands: []helpItem{
 			{"list", "List built-in and imported scenarios."},
 			{"validate", "Validate a scenario file without saving it."},
-			{"import", "Validate and save a scenario file."},
+			{"import", "Validate and save a scenario file; a campaign scenario is saved as a new immutable version."},
+			{"export", "Write a saved campaign scenario version (name or name@N) byte for byte."},
 		},
-		examples: []string{"oscar-corrtest scenario list", "oscar-corrtest scenario validate scenario.yaml", "oscar-corrtest scenario import scenario.yaml"},
+		examples: []string{"oscar-corrtest scenario list", "oscar-corrtest scenario validate scenario.yaml", "oscar-corrtest scenario import scenario.yaml", "oscar-corrtest scenario export my-soak@2 > my-soak.yaml"},
 	},
 	"scenario list": {
 		usage:       "oscar-corrtest scenario list [options]",
@@ -308,6 +309,13 @@ var helpTopics = map[string]helpTopic{
 		options:     append(commonHelpOptions(), helpItem{"--output <format>", "Output format: human or json (default human)."}),
 		examples:    []string{"oscar-corrtest scenario import scenario.yaml", "oscar-corrtest scenario list"},
 		notes:       []string{"Exit status 3 means the source file is unavailable, unsafe, or invalid; 1 means a runtime or persistence failure."},
+	},
+	"scenario export": {
+		usage:       "oscar-corrtest scenario export <name>[@version] [options]",
+		description: "Write a saved campaign scenario version to standard output exactly as it was imported; without @version, the latest.",
+		options:     commonHelpOptions(),
+		examples:    []string{"oscar-corrtest scenario export my-soak", "oscar-corrtest scenario export my-soak@2 > my-soak.yaml"},
+		notes:       []string{"Exit status 3 means no such saved version; 1 means a runtime or persistence failure."},
 	},
 	"plan": planOrRunHelp("plan", "Compile and preview a scenario without creating OSCAR rules or injecting alerts."),
 	"run":  planOrRunHelp("run", "Execute a scenario, evaluate its assertions, preserve evidence, and clean up owned OSCAR resources."),

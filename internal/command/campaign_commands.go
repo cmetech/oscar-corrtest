@@ -179,7 +179,7 @@ func (a *App) campaignStart(ctx context.Context, name string, args []string, pre
 	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	flags.SetOutput(a.stderr)
 	cf := addCampaignFlags(flags)
-	scenario := flags.String("scenario", "alerting-day@v1", "built-in scenario id@version (see campaign help)")
+	scenario := flags.String("scenario", "alerting-day@v1", "built-in scenario id@version, or saved campaign scenario name[@N] (see campaign help)")
 	var share *float64
 	flags.Func("managed-share", "fraction of planned baseline plus mixed TL1 source posts", func(raw string) error { v, err := strconv.ParseFloat(raw, 64); share = &v; return err })
 	ack := flags.String("ack", "", "comma-separated acknowledged warnings, e.g. A1,A3")
