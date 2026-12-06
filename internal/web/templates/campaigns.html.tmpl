@@ -2,6 +2,13 @@
 <section class="page-heading"><p class="eyebrow">Alerting day</p><h1>Campaigns</h1><p>Run pre-checks, then start a campaign. <a href="/campaigns/compare">Compare campaigns</a></p></section>
 {{if .Error}}<div class="notice notice--error" role="alert">{{.Error}}</div>{{end}}
 {{with .Campaign}}
+{{if .Favorites}}<section aria-label="Favorite scenarios"><h2>Favorites</h2><ul class="favorite-list">
+{{range .Favorites}}<li><form method="post" action="/campaigns/prechecks" class="inline-form"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="scenario" value="{{.}}"><button class="primary-button" type="submit">Run pre-checks: {{.}}</button></form>
+<form method="post" action="/campaigns/favorites" class="inline-form"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="scenario" value="{{.}}"><input type="hidden" name="starred" value="false"><button class="secondary-button" type="submit" aria-label="Unstar {{.}}">Unstar</button></form></li>{{end}}
+</ul></section>{{end}}
+<form method="post" action="/campaigns/favorites" class="inline-form"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><input type="hidden" name="starred" value="true">
+  {{$sel := .Selected}}<label>Star a scenario <select name="scenario">{{range .Scenarios}}<option value="{{.}}"{{if eq . $sel}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <button class="secondary-button" type="submit">Star</button></form>
 <form method="post" action="/campaigns/prechecks"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}">
   {{$sel := .Selected}}<label>Scenario <select name="scenario">{{range .Scenarios}}<option value="{{.}}"{{if eq . $sel}} selected{{end}}>{{.}}</option>{{end}}</select></label>
   <label>Mixed V3 TL1 share (optional fraction) <input name="managed_share" type="number" min="0" max="1" step="any"></label>
@@ -22,12 +29,13 @@
     <label>Workload configuration digest <input name="workload_config" required></label>
   </fieldset>
   {{end}}
+  <label>OSCAR release label (YY.M.P or YY.M.P-rcN) <input name="release_label" pattern="[0-9]{2}\.[0-9]{1,2}\.[0-9]+(-rc[1-9][0-9]*)?" placeholder="26.4.7-rc3" autocomplete="off"></label>
   <button class="primary-button" type="submit"{{if .Blocked}} disabled{{end}}>Start campaign</button>
   {{if .Blocked}}<p>A blocking check is not passing; fix it and run pre-checks again.</p>{{end}}
 </form>
 {{end}}
-{{if .Campaigns}}<div class="data-table-wrapper"><table><caption>Campaigns</caption><thead><tr><th>Campaign</th><th>Status</th><th>Verdict</th><th>Run by</th><th>Started</th></tr></thead><tbody>
-{{range .Campaigns}}<tr><td><a href="/campaigns/{{.ID}}"><code>{{.ID}}</code></a></td><td><span class="status-pill" data-status="{{.Status}}">{{.Status}}</span></td><td>{{.Verdict}}</td><td>{{.RunBy}}</td><td>{{logTime .StartedAt}}</td></tr>{{end}}
+{{if .Campaigns}}<div class="data-table-wrapper"><table><caption>Campaigns</caption><thead><tr><th>Campaign</th><th>Release</th><th>Status</th><th>Verdict</th><th>Run by</th><th>Started</th></tr></thead><tbody>
+{{range .Campaigns}}<tr><td><a href="/campaigns/{{.ID}}"><code>{{.ID}}</code></a></td><td>{{.ReleaseLabel}}</td><td><span class="status-pill" data-status="{{.Status}}">{{.Status}}</span></td><td>{{.Verdict}}</td><td>{{.RunBy}}</td><td>{{logTime .StartedAt}}</td></tr>{{end}}
 </tbody></table></div>{{else}}<section class="empty-state"><h2>No campaigns yet</h2><p>Run pre-checks to begin.</p></section>{{end}}
 {{end}}
 {{end}}

@@ -44,6 +44,8 @@ type campaignPage struct {
 	ProvenanceRoles                 []domain.CampaignRole
 	Provenance                      *domain.CampaignProvenance
 	Terminal                        bool
+	Favorites                       []string              // starred scenario refs, shown first with a one-click pre-check
+	Baseline                        *score.BaselineReport // saved scenario comparison; nil before the run finishes
 }
 
 func campaignTerminal(s domain.CampaignStatus) bool {
@@ -111,8 +113,18 @@ func registerCampaignPages(mux *http.ServeMux, info version.Info, data DataSourc
 		}
 		sort.SliceStable(cs, func(i, j int) bool { return cs[i].StartedAt.After(cs[j].StartedAt) })
 		cp := &campaignPage{Campaigns: cs, PrecheckID: precheckID, Selected: r.URL.Query().Get("scenario")}
+		if fav, ok := data.(campaignReleaseAPI); ok {
+			cp.Favorites, _ = fav.CampaignFavorites(r.Context()) // favorites are a convenience: the page works without them
+		}
+		starred := map[string]bool{}
+		for _, f := range cp.Favorites {
+			starred[f] = true
+		}
+		cp.Scenarios = append(cp.Scenarios, cp.Favorites...)
 		for _, s := range campaignscenario.Builtins() {
-			cp.Scenarios = append(cp.Scenarios, s.ID+"@"+s.Version)
+			if ref := s.ID + "@" + s.Version; !starred[ref] {
+				cp.Scenarios = append(cp.Scenarios, ref)
+			}
 		}
 		if cp.PrecheckID == "" && len(cs) > 0 {
 			cp.PrecheckID = cs[0].ID
@@ -158,7 +170,12 @@ func registerCampaignPages(mux *http.ServeMux, info version.Info, data DataSourc
 		c, err := ctl.StartCampaign(r.Context(), appruntime.CampaignOptions{
 			Scenario: s, Trigger: "ui", TriggerIdentity: sessionIdentity(r),
 			RunBy: "human", Acknowledged: ack, PrecheckOnly: only, Provenance: provenance,
+			ReleaseLabel: strings.TrimSpace(r.PostFormValue("release_label")),
 		})
+		if errors.Is(err, appruntime.ErrReleaseLabel) {
+			list(w, r, r.PostFormValue("precheck"), err.Error(), http.StatusUnprocessableEntity)
+			return c, false
+		}
 		if errors.Is(err, appruntime.ErrCampaignActive) || errors.Is(err, appruntime.ErrCampaignWorkload) {
 			list(w, r, r.PostFormValue("precheck"), err.Error(), http.StatusConflict)
 			return c, false
@@ -203,6 +220,22 @@ func registerCampaignPages(mux *http.ServeMux, info version.Info, data DataSourc
 		if c, ok := begin(w, r, s, nil, true, nil); ok {
 			http.Redirect(w, r, "/campaigns?precheck="+url.QueryEscape(c.ID), http.StatusSeeOther)
 		}
+	})
+	mux.HandleFunc("POST /campaigns/favorites", func(w http.ResponseWriter, r *http.Request) {
+		if !form(w, r) {
+			return
+		}
+		fav, ok := data.(campaignReleaseAPI)
+		ref := r.PostFormValue("scenario")
+		if _, known := campaignscenario.Lookup(ref); !ok || !known {
+			list(w, r, "", "Unknown scenario "+ref+".", http.StatusBadRequest)
+			return
+		}
+		if err := fav.SetCampaignFavorite(r.Context(), ref, r.PostFormValue("starred") == "true"); err != nil {
+			list(w, r, "", err.Error(), http.StatusInternalServerError)
+			return
+		}
+		http.Redirect(w, r, "/campaigns", http.StatusSeeOther)
 	})
 	mux.HandleFunc("POST /campaigns/start", func(w http.ResponseWriter, r *http.Request) {
 		if !form(w, r) {
@@ -277,6 +310,10 @@ func registerCampaignPages(mux *http.ServeMux, info version.Info, data DataSourc
 		}
 		if card, ok := parseCard(v.Campaign); ok {
 			cp.Card = &card
+		}
+		var rep score.BaselineReport
+		if len(v.Campaign.Baseline) > 0 && json.Unmarshal(v.Campaign.Baseline, &rep) == nil {
+			cp.Baseline = &rep
 		}
 		view(w, r, "campaign", cp, "", http.StatusOK)
 	})

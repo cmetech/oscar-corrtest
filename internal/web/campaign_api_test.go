@@ -402,12 +402,12 @@ func TestCampaignListReturnsPagedSummaries(t *testing.T) {
 	if len(got) != 20 || got[0]["ID"] != "camp_149" || got[19]["ID"] != "camp_130" {
 		t.Fatalf("default page: %d items, first %v last %v", len(got), got[0]["ID"], got[len(got)-1]["ID"])
 	}
-	for _, k := range []string{"ID", "ScenarioID", "ScenarioHash", "Custom", "Trigger", "RunBy", "TriggerIdentity", "Status", "Verdict", "Cleanup", "Comparable", "StartedAt", "EndedAt"} {
+	for _, k := range []string{"ID", "ScenarioID", "ScenarioHash", "ReleaseLabel", "Custom", "Trigger", "RunBy", "TriggerIdentity", "Status", "Verdict", "Cleanup", "Comparable", "StartedAt", "EndedAt"} {
 		if _, ok := got[0][k]; !ok {
 			t.Errorf("summary lacks %s: %v", k, got[0])
 		}
 	}
-	if len(got[0]) != 13 {
+	if len(got[0]) != 14 {
 		t.Errorf("summary must be the campaign fields without Scorecard and Report: %v", got[0])
 	}
 	if got := list("?limit=5&offset=5"); len(got) != 5 || got[0]["ID"] != "camp_144" {

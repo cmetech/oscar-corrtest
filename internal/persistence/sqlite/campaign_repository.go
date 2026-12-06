@@ -17,8 +17,8 @@ func (d *Database) CreateCampaign(ctx context.Context, c domain.Campaign) error 
 }
 
 func createCampaign(ctx context.Context, tx *sql.Tx, c domain.Campaign) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO campaigns(id, scenario_id, scenario_hash, scenario_version, scenario_version_hash, custom, trigger, run_by, trigger_identity, status, started_at)
-        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, c.ID, c.ScenarioID, c.ScenarioHash, c.ScenarioVersion, c.ScenarioVersionHash, c.Custom, c.Trigger, c.RunBy, c.TriggerIdentity, string(c.Status), formatTime(c.StartedAt))
+	_, err := tx.ExecContext(ctx, `INSERT INTO campaigns(id, scenario_id, scenario_hash, scenario_version, scenario_version_hash, release_label, target_id, custom, trigger, run_by, trigger_identity, status, started_at)
+        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, c.ID, c.ScenarioID, c.ScenarioHash, c.ScenarioVersion, c.ScenarioVersionHash, c.ReleaseLabel, c.TargetID, c.Custom, c.Trigger, c.RunBy, c.TriggerIdentity, string(c.Status), formatTime(c.StartedAt))
 	if err != nil {
 		return fmt.Errorf("insert campaign: %w", err)
 	}
@@ -231,7 +231,7 @@ func (d *Database) SetCampaignCleanup(ctx context.Context, id string, cleanup do
 	})
 }
 
-const campaignSelect = `SELECT id, scenario_id, scenario_hash, scenario_version, scenario_version_hash, custom, trigger, run_by, trigger_identity, status, verdict, cleanup_status,
+const campaignSelect = `SELECT id, scenario_id, scenario_hash, scenario_version, scenario_version_hash, release_label, target_id, baseline_json, custom, trigger, run_by, trigger_identity, status, verdict, cleanup_status,
     comparable, started_at, ended_at, scorecard_json, report_json FROM campaigns`
 
 func (d *Database) queryCampaigns(ctx context.Context, where string, args ...any) ([]domain.Campaign, error) {
@@ -243,14 +243,14 @@ func (d *Database) queryCampaigns(ctx context.Context, where string, args ...any
 	var out []domain.Campaign
 	for rows.Next() {
 		var c domain.Campaign
-		var verdict, cleanup, ended, score, report sql.NullString
+		var verdict, cleanup, ended, score, report, baseline sql.NullString
 		var started string
-		if err := rows.Scan(&c.ID, &c.ScenarioID, &c.ScenarioHash, &c.ScenarioVersion, &c.ScenarioVersionHash, &c.Custom, &c.Trigger, &c.RunBy, &c.TriggerIdentity, &c.Status,
+		if err := rows.Scan(&c.ID, &c.ScenarioID, &c.ScenarioHash, &c.ScenarioVersion, &c.ScenarioVersionHash, &c.ReleaseLabel, &c.TargetID, &baseline, &c.Custom, &c.Trigger, &c.RunBy, &c.TriggerIdentity, &c.Status,
 			&verdict, &cleanup, &c.Comparable, &started, &ended, &score, &report); err != nil {
 			return nil, err
 		}
 		c.Verdict, c.Cleanup = domain.Verdict(verdict.String), domain.CleanupStatus(cleanup.String)
-		c.Scorecard, c.Report = rawJSON(score), rawJSON(report)
+		c.Scorecard, c.Report, c.Baseline = rawJSON(score), rawJSON(report), rawJSON(baseline)
 		if c.StartedAt, err = time.Parse(time.RFC3339Nano, started); err != nil {
 			return nil, err
 		}

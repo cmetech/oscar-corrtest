@@ -25,21 +25,28 @@ type Campaign struct {
 	// ScenarioVersion and ScenarioVersionHash name exactly what ran: a saved
 	// version's ledger number and file SHA-256, or a built-in's version and hash.
 	ScenarioVersion, ScenarioVersionHash string
-	Custom                               bool
-	Trigger, RunBy                       string
-	TriggerIdentity                      string
-	Status                               CampaignStatus
-	Verdict                              Verdict
-	Cleanup                              CleanupStatus
-	Comparable                           bool
-	StartedAt, EndedAt                   time.Time
-	Scorecard, Report                    json.RawMessage
+	// ReleaseLabel is the OSCAR release under test (YY.M.P[-rcN]); TargetID
+	// the target the campaign reserved. Baseline is the saved scenario
+	// comparison (score.BaselineReport), set when the run finishes or a
+	// baseline is pinned.
+	ReleaseLabel, TargetID string
+	Baseline               json.RawMessage
+	Custom                 bool
+	Trigger, RunBy         string
+	TriggerIdentity        string
+	Status                 CampaignStatus
+	Verdict                Verdict
+	Cleanup                CleanupStatus
+	Comparable             bool
+	StartedAt, EndedAt     time.Time
+	Scorecard, Report      json.RawMessage
 }
 
 // CampaignSummary is a Campaign without its Scorecard and Report, for lists.
 // Field names match Campaign, so list items read the same in JSON.
 type CampaignSummary struct {
 	ID, ScenarioID, ScenarioHash string
+	ReleaseLabel                 string
 	Custom                       bool
 	Trigger, RunBy               string
 	TriggerIdentity              string
@@ -51,7 +58,7 @@ type CampaignSummary struct {
 }
 
 func (c Campaign) Summary() CampaignSummary {
-	return CampaignSummary{ID: c.ID, ScenarioID: c.ScenarioID, ScenarioHash: c.ScenarioHash, Custom: c.Custom, Trigger: c.Trigger, RunBy: c.RunBy,
+	return CampaignSummary{ID: c.ID, ScenarioID: c.ScenarioID, ScenarioHash: c.ScenarioHash, ReleaseLabel: c.ReleaseLabel, Custom: c.Custom, Trigger: c.Trigger, RunBy: c.RunBy,
 		TriggerIdentity: c.TriggerIdentity, Status: c.Status, Verdict: c.Verdict, Cleanup: c.Cleanup, Comparable: c.Comparable, StartedAt: c.StartedAt, EndedAt: c.EndedAt}
 }
 
@@ -166,4 +173,50 @@ type CampaignScenarioVersion struct {
 	Source    []byte          `json:"-"`
 	Documents json.RawMessage `json:"documents"`
 	CreatedAt time.Time       `json:"createdAt"`
+}
+
+// CampaignReleaseLabelEvent audits a release label correction; reports
+// already produced are never rewritten.
+const CampaignReleaseLabelEvent = "campaign.release_label"
+
+// CampaignSuiteMember is one ordered suite entry: a built-in id@version or
+// saved name[@N], and whether the suite verdict depends on it.
+type CampaignSuiteMember struct {
+	Scenario string `json:"scenario"`
+	Required bool   `json:"required"`
+}
+
+// CampaignSuite is a saved, named, ordered list of scenarios.
+type CampaignSuite struct {
+	Name      string                `json:"name"`
+	Members   []CampaignSuiteMember `json:"members"`
+	UpdatedAt time.Time             `json:"updatedAt"`
+}
+
+// FrozenSuiteMember is a member as frozen when its suite run started, plus
+// its outcome. CampaignID is empty when the member never started.
+type FrozenSuiteMember struct {
+	Scenario            string        `json:"scenario"`
+	Required            bool          `json:"required"`
+	ScenarioID          string        `json:"scenarioId"`
+	ScenarioVersion     string        `json:"scenarioVersion"`
+	ScenarioVersionHash string        `json:"scenarioVersionHash"`
+	CampaignID          string        `json:"campaignId,omitempty"`
+	Verdict             Verdict       `json:"verdict,omitempty"`
+	Cleanup             CleanupStatus `json:"cleanup,omitempty"`
+	Error               string        `json:"error,omitempty"`
+}
+
+// CampaignSuiteRun is one run of a suite: one report, one verdict.
+type CampaignSuiteRun struct {
+	ID           string              `json:"id"`
+	Suite        string              `json:"suite"`
+	ReleaseLabel string              `json:"releaseLabel"`
+	TargetID     string              `json:"targetId"`
+	Status       string              `json:"status"` // RUNNING|COMPLETED|INTERRUPTED
+	Verdict      Verdict             `json:"verdict,omitempty"`
+	Members      []FrozenSuiteMember `json:"members"`
+	Comparison   json.RawMessage     `json:"comparison,omitempty"`
+	StartedAt    time.Time           `json:"startedAt"`
+	EndedAt      time.Time           `json:"endedAt,omitzero"`
 }

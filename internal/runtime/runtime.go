@@ -101,7 +101,9 @@ type Runtime struct {
 	campaignActive atomic.Bool
 	campaignID     string // guarded by activeMu
 	campaignCancel context.CancelFunc
-	recoveryRetry  time.Duration // between unconfirmed campaign recoveries
+	recoveryRetry  time.Duration      // between unconfirmed campaign recoveries
+	suiteCancel    context.CancelFunc // running suite, guarded by activeMu
+	suitePoll      time.Duration      // how often a suite checks its member campaign
 }
 
 // Options supplies process-scoped application dependencies.
@@ -163,7 +165,7 @@ func OpenWithOptions(ctx context.Context, settings config.Settings, info version
 	result := &Runtime{
 		settings: settings, stateLock: stateLock, database: database, history: service, artifacts: artifacts,
 		readiness: Readiness{Ready: database.Ready() == nil, DatabasePath: databasePath}, version: info.Version, getenv: getenv, logger: logger, logs: options.Logs, operations: options.Operations, rootCtx: ctx, campaignEngine: options.CampaignEngine,
-		active: make(map[string]context.CancelFunc), recoveryRetry: time.Minute,
+		active: make(map[string]context.CancelFunc), recoveryRetry: time.Minute, suitePoll: time.Second,
 	}
 	if readyErr := database.Ready(); readyErr != nil {
 		result.readiness.Error = readyErr.Error()
@@ -173,6 +175,10 @@ func OpenWithOptions(ctx context.Context, settings config.Settings, info version
 	if _, err := service.RecoverInterruptedRuns(ctx); err != nil {
 		_ = database.Close()
 		return nil, fmt.Errorf("recover interrupted runs: %w", err)
+	}
+	if err := database.InterruptRunningSuiteRuns(ctx, time.Now().UTC()); err != nil {
+		_ = database.Close()
+		return nil, fmt.Errorf("interrupt suite runs: %w", err)
 	}
 	if err := result.recoverCampaigns(ctx); err != nil {
 		_ = database.Close()
@@ -611,6 +617,9 @@ func (r *Runtime) Close() error {
 		}
 		if r.campaignCancel != nil {
 			r.campaignCancel()
+		}
+		if r.suiteCancel != nil {
+			r.suiteCancel()
 		}
 		r.activeMu.Unlock()
 		if r.worker != nil {

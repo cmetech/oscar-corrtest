@@ -5,6 +5,11 @@
 {{end}}
 {{if .Error}}<div class="notice notice--error" role="alert">{{.Error}}</div>{{end}}
 {{with .Campaign}}
+<dl><dt>Release</dt><dd>{{if .Campaign.ReleaseLabel}}<code>{{.Campaign.ReleaseLabel}}</code>{{else}}unlabelled{{end}}</dd>
+{{if .Terminal}}<dt>Baseline</dt><dd>{{with .Baseline}}{{if .NoBaseline}}no baseline{{else}}<a href="/campaigns/{{.BaselineID}}"><code>{{.BaselineID}}</code></a> ({{.Level}} comparison{{if .Pinned}}, pinned{{end}}){{if .Regression}} · <strong>regression</strong>{{end}}{{end}}{{else}}no baseline{{end}}</dd>{{end}}</dl>
+{{with .Baseline}}{{if .Deltas}}<div class="data-table-wrapper"><table><caption>{{.Level}} comparison with <code>{{.BaselineID}}</code></caption><thead><tr><th>Metric</th><th>Value</th><th>Baseline</th><th>Result</th></tr></thead><tbody>
+{{range .Deltas}}<tr><td>{{.Name}}</td><td>{{if .Missing}}missing{{else}}{{.Value}} {{.Unit}}{{end}}</td><td>{{.Ref}} {{.Unit}}</td><td>{{if .Missing}}missing, not passed{{else if .Regressed}}regressed{{else}}within tolerance{{end}}{{if .AbsTolerance}} (absolute tolerance){{end}}</td></tr>{{end}}
+</tbody></table></div>{{end}}{{end}}
 {{with .Provenance}}<dl><dt>Workload hash</dt><dd><code>{{$.Campaign.Campaign.ScenarioHash}}</code></dd>
 <dt>Comparison role</dt><dd>{{.Role}}</dd><dt>OSCAR build</dt><dd><code>{{.TargetBuild}}</code></dd>
 <dt>CorrTest binary</dt><dd><code>{{.CorrTestBuild}}</code></dd><dt>Workload configuration</dt><dd><code>{{.WorkloadConfig}}</code></dd></dl>{{end}}
