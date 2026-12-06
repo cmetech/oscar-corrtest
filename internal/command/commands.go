@@ -315,6 +315,8 @@ func (a *App) runRuns(ctx context.Context, args []string) int {
 		return a.runRunsDelete(ctx, args[1:])
 	case "stop":
 		return a.runRunsStop(ctx, args[1:])
+	case "watch":
+		return a.runRunsWatch(ctx, args[1:])
 	default:
 		return a.commandUsageError("runs", fmt.Sprintf("unknown runs action %q", args[0]))
 	}

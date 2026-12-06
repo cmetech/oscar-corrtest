@@ -303,6 +303,12 @@ func (a *App) runPlanOrExecute(ctx context.Context, args []string, execute bool)
 	target := flags.String("target", "", "target ID")
 	mode := flags.String("pipeline-mode", "", "publication_disabled, phase_a_audit_only, phase_b_dispatch, or unknown")
 	output := flags.String("output", "human", "human or json")
+	var detach *bool
+	var requestID *string
+	if execute {
+		detach = flags.Bool("detach", false, "start the run in the service, print its ID and exit")
+		requestID = flags.String("client-request-id", "", "with --detach: retrying with the same ID returns the existing run")
+	}
 	source := ""
 	parseArgs := args
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
@@ -344,6 +350,13 @@ func (a *App) runPlanOrExecute(ctx context.Context, args []string, execute bool)
 	overrides := config.Overrides{ConfigPath: *configPath, DataDir: *dataDir}
 	var application ApplicationRuntime
 	code := 0
+	if execute && *detach {
+		svc, code := a.serviceOnly(ctx, overrides)
+		if code != 0 {
+			return code
+		}
+		return a.startDetached(ctx, svc, *target, *mode, pattern, builtin, document, *requestID, *output)
+	}
 	if execute {
 		var svc *serviceClient
 		if application, svc, code = a.openOrService(ctx, overrides); svc != nil {
@@ -411,16 +424,39 @@ func (a *App) runPlanOrExecute(ctx context.Context, args []string, execute bool)
 	return a.printRun(run, *output)
 }
 
-// runViaService starts the run in the service and follows it to the end.
-func (a *App) runViaService(ctx context.Context, svc *serviceClient, target, mode, pattern string, builtin bool, document []byte, output string) int {
+func runStartBody(target, mode, pattern string, builtin bool, document []byte) map[string]string {
 	body := map[string]string{"target": target, "pipelineMode": mode}
 	if builtin {
 		body["builtin"] = pattern
 	} else {
 		body["scenario"] = string(document)
 	}
+	return body
+}
+
+// startDetached starts the run in the service and prints its ID (OSC-495 AC-1).
+// A start without --client-request-id gets a random one, so a retry needs the flag.
+func (a *App) startDetached(ctx context.Context, svc *serviceClient, target, mode, pattern string, builtin bool, document []byte, requestID, output string) int {
+	body := runStartBody(target, mode, pattern, builtin, document)
+	if requestID != "" {
+		body["clientRequestId"] = requestID
+	}
 	var run domain.Run
 	if err := svc.call(ctx, http.MethodPost, "/api/v1/runs", body, &run); err != nil {
+		fmt.Fprintf(a.stderr, "run: %v\n", err)
+		return 3
+	}
+	if output == "json" {
+		return a.writeJSON(map[string]string{"id": run.ID, "status": string(run.Status)})
+	}
+	fmt.Fprintf(a.stdout, "%s\n", run.ID)
+	return 0
+}
+
+// runViaService starts the run in the service and follows it to the end.
+func (a *App) runViaService(ctx context.Context, svc *serviceClient, target, mode, pattern string, builtin bool, document []byte, output string) int {
+	var run domain.Run
+	if err := svc.call(ctx, http.MethodPost, "/api/v1/runs", runStartBody(target, mode, pattern, builtin, document), &run); err != nil {
 		fmt.Fprintf(a.stderr, "run: %v\n", err)
 		return 3
 	}
