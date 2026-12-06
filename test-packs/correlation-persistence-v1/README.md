@@ -22,3 +22,7 @@ All runs need an isolated source-alarm identity and one explicitly selected poli
 5. A runner and export verifier that bind all original observations, preserve failures and reject incomplete evidence. No execution adapter is added in this slice.
 
 No production policies, capability dictionaries, deployed pack, admission switches or live alerts are changed by this artifact.
+
+## Packaging decision (OSC-499 AC-8)
+
+This kit needs no OSCAR configuration, so it stays a CorrTest scenario file and is not packaged as an OSCAR project pack.

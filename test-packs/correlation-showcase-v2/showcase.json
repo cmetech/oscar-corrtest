@@ -1,0 +1,422 @@
+{
+  "apiVersion": "corrtest.oscar/showcase-scenario-v2",
+  "profile": "corrtest_showcase_v2",
+  "coverage": "ordinary-receiver-native-history-patterns",
+  "source_severity": "warning",
+  "parent_severity": "critical",
+  "cases": [
+    {
+      "id": "flood-positive",
+      "pattern": "flood",
+      "polarity": "positive",
+      "site": "flood-positive",
+      "inputs": [
+        {
+          "at_seconds": 0,
+          "alertname": "CorrTestShowcaseV2_flood_signal",
+          "status": "firing",
+          "source_id": "flood-positive-1",
+          "device": "device-1",
+          "oscar_source": "snmp"
+        },
+        {
+          "at_seconds": 3,
+          "alertname": "CorrTestShowcaseV2_flood_signal",
+          "status": "firing",
+          "source_id": "flood-positive-2",
+          "device": "device-2",
+          "oscar_source": "snmp"
+        },
+        {
+          "at_seconds": 6,
+          "alertname": "CorrTestShowcaseV2_flood_signal",
+          "status": "firing",
+          "source_id": "flood-positive-3",
+          "device": "device-3",
+          "oscar_source": "snmp"
+        },
+        {
+          "at_seconds": 9,
+          "alertname": "CorrTestShowcaseV2_flood_signal",
+          "status": "firing",
+          "source_id": "flood-positive-4",
+          "device": "device-4",
+          "oscar_source": "snmp"
+        },
+        {
+          "at_seconds": 12,
+          "alertname": "CorrTestShowcaseV2_flood_signal",
+          "status": "firing",
+          "source_id": "flood-positive-5",
+          "device": "device-5",
+          "oscar_source": "snmp"
+        }
+      ],
+      "observe_seconds": 90,
+      "expected_parent_history": 1,
+      "expected_existing_parent_links": 0
+    },
+    {
+      "id": "flood-negative",
+      "pattern": "flood",
+      "polarity": "negative",
+      "site": "flood-negative",
+      "inputs": [
+        {
+          "at_seconds": 0,
+          "alertname": "CorrTestShowcaseV2_flood_signal",
+          "status": "firing",
+          "source_id": "flood-negative-1",
+          "device": "device-one",
+          "oscar_source": "snmp"
+        },
+        {
+          "at_seconds": 3,
+          "alertname": "CorrTestShowcaseV2_flood_signal",
+          "status": "firing",
+          "source_id": "flood-negative-2",
+          "device": "device-one",
+          "oscar_source": "snmp"
+        },
+        {
+          "at_seconds": 6,
+          "alertname": "CorrTestShowcaseV2_flood_signal",
+          "status": "firing",
+          "source_id": "flood-negative-3",
+          "device": "device-one",
+          "oscar_source": "snmp"
+        },
+        {
+          "at_seconds": 9,
+          "alertname": "CorrTestShowcaseV2_flood_signal",
+          "status": "firing",
+          "source_id": "flood-negative-4",
+          "device": "device-one",
+          "oscar_source": "snmp"
+        }
+      ],
+      "observe_seconds": 90,
+      "expected_parent_history": 0,
+      "expected_existing_parent_links": 0
+    },
+    {
+      "id": "co_occurrence-positive",
+      "pattern": "co_occurrence",
+      "polarity": "positive",
+      "site": "co_occurrence-positive",
+      "inputs": [
+        {
+          "at_seconds": 0,
+          "alertname": "CorrTestShowcaseV2_co_occurrence_a",
+          "status": "firing",
+          "source_id": "co_occurrence-positive-1",
+          "device": "device-1",
+          "oscar_source": "snmp"
+        },
+        {
+          "at_seconds": 3,
+          "alertname": "CorrTestShowcaseV2_co_occurrence_b",
+          "status": "firing",
+          "source_id": "co_occurrence-positive-2",
+          "device": "device-2",
+          "oscar_source": "snmp"
+        }
+      ],
+      "observe_seconds": 90,
+      "expected_parent_history": 1,
+      "expected_existing_parent_links": 0
+    },
+    {
+      "id": "co_occurrence-negative",
+      "pattern": "co_occurrence",
+      "polarity": "negative",
+      "site": "co_occurrence-negative",
+      "inputs": [
+        {
+          "at_seconds": 0,
+          "alertname": "CorrTestShowcaseV2_co_occurrence_a",
+          "status": "firing",
+          "source_id": "co_occurrence-negative-1",
+          "device": "device-one",
+          "oscar_source": "snmp"
+        }
+      ],
+      "observe_seconds": 90,
+      "expected_parent_history": 0,
+      "expected_existing_parent_links": 0
+    },
+    {
+      "id": "sequence-positive",
+      "pattern": "sequence",
+      "polarity": "positive",
+      "site": "sequence-positive",
+      "inputs": [
+        {
+          "at_seconds": 0,
+          "alertname": "CorrTestShowcaseV2_sequence_a",
+          "status": "firing",
+          "source_id": "sequence-positive-1",
+          "device": "device-1",
+          "oscar_source": "snmp"
+        },
+        {
+          "at_seconds": 3,
+          "alertname": "CorrTestShowcaseV2_sequence_b",
+          "status": "firing",
+          "source_id": "sequence-positive-2",
+          "device": "device-2",
+          "oscar_source": "snmp"
+        }
+      ],
+      "observe_seconds": 90,
+      "expected_parent_history": 1,
+      "expected_existing_parent_links": 0
+    },
+    {
+      "id": "sequence-negative",
+      "pattern": "sequence",
+      "polarity": "negative",
+      "site": "sequence-negative",
+      "inputs": [
+        {
+          "at_seconds": 0,
+          "alertname": "CorrTestShowcaseV2_sequence_b",
+          "status": "firing",
+          "source_id": "sequence-negative-1",
+          "device": "device-one",
+          "oscar_source": "snmp"
+        },
+        {
+          "at_seconds": 3,
+          "alertname": "CorrTestShowcaseV2_sequence_a",
+          "status": "firing",
+          "source_id": "sequence-negative-2",
+          "device": "device-one",
+          "oscar_source": "snmp"
+        }
+      ],
+      "observe_seconds": 90,
+      "expected_parent_history": 0,
+      "expected_existing_parent_links": 0
+    },
+    {
+      "id": "threshold-positive",
+      "pattern": "threshold",
+      "polarity": "positive",
+      "site": "threshold-positive",
+      "inputs": [
+        {
+          "at_seconds": 0,
+          "alertname": "CorrTestShowcaseV2_threshold_signal",
+          "status": "firing",
+          "source_id": "threshold-positive-1",
+          "device": "device-1",
+          "oscar_source": "snmp"
+        },
+        {
+          "at_seconds": 3,
+          "alertname": "CorrTestShowcaseV2_threshold_signal",
+          "status": "firing",
+          "source_id": "threshold-positive-2",
+          "device": "device-2",
+          "oscar_source": "snmp"
+        },
+        {
+          "at_seconds": 6,
+          "alertname": "CorrTestShowcaseV2_threshold_signal",
+          "status": "firing",
+          "source_id": "threshold-positive-3",
+          "device": "device-3",
+          "oscar_source": "snmp"
+        }
+      ],
+      "observe_seconds": 90,
+      "expected_parent_history": 1,
+      "expected_existing_parent_links": 0
+    },
+    {
+      "id": "threshold-negative",
+      "pattern": "threshold",
+      "polarity": "negative",
+      "site": "threshold-negative",
+      "inputs": [
+        {
+          "at_seconds": 0,
+          "alertname": "CorrTestShowcaseV2_threshold_signal",
+          "status": "firing",
+          "source_id": "threshold-negative-1",
+          "device": "device-one",
+          "oscar_source": "snmp"
+        },
+        {
+          "at_seconds": 3,
+          "alertname": "CorrTestShowcaseV2_threshold_signal",
+          "status": "firing",
+          "source_id": "threshold-negative-2",
+          "device": "device-one",
+          "oscar_source": "snmp"
+        },
+        {
+          "at_seconds": 6,
+          "alertname": "CorrTestShowcaseV2_threshold_signal",
+          "status": "firing",
+          "source_id": "threshold-negative-3",
+          "device": "device-one",
+          "oscar_source": "snmp"
+        }
+      ],
+      "observe_seconds": 90,
+      "expected_parent_history": 0,
+      "expected_existing_parent_links": 0
+    },
+    {
+      "id": "cross_source-positive",
+      "pattern": "cross_source",
+      "polarity": "positive",
+      "site": "cross_source-positive",
+      "inputs": [
+        {
+          "at_seconds": 0,
+          "alertname": "CorrTestShowcaseV2_cross_source_signal",
+          "status": "firing",
+          "source_id": "cross_source-positive-1",
+          "device": "device-1",
+          "oscar_source": "snmp"
+        },
+        {
+          "at_seconds": 3,
+          "alertname": "CorrTestShowcaseV2_cross_source_signal",
+          "status": "firing",
+          "source_id": "cross_source-positive-2",
+          "device": "device-2",
+          "oscar_source": "api"
+        }
+      ],
+      "observe_seconds": 90,
+      "expected_parent_history": 1,
+      "expected_existing_parent_links": 0
+    },
+    {
+      "id": "cross_source-negative",
+      "pattern": "cross_source",
+      "polarity": "negative",
+      "site": "cross_source-negative",
+      "inputs": [
+        {
+          "at_seconds": 0,
+          "alertname": "CorrTestShowcaseV2_cross_source_signal",
+          "status": "firing",
+          "source_id": "cross_source-negative-1",
+          "device": "device-one",
+          "oscar_source": "snmp"
+        },
+        {
+          "at_seconds": 3,
+          "alertname": "CorrTestShowcaseV2_cross_source_signal",
+          "status": "firing",
+          "source_id": "cross_source-negative-2",
+          "device": "device-one",
+          "oscar_source": "snmp"
+        }
+      ],
+      "observe_seconds": 90,
+      "expected_parent_history": 0,
+      "expected_existing_parent_links": 0
+    },
+    {
+      "id": "persistence-positive",
+      "pattern": "persistence",
+      "polarity": "positive",
+      "site": "persistence-positive",
+      "inputs": [
+        {
+          "at_seconds": 0,
+          "alertname": "CorrTestShowcaseV2_persistence_signal",
+          "status": "firing",
+          "source_id": "persistence-positive-1",
+          "device": "device-1",
+          "oscar_source": "snmp"
+        }
+      ],
+      "observe_seconds": 90,
+      "expected_parent_history": 1,
+      "expected_existing_parent_links": 0
+    },
+    {
+      "id": "persistence-negative",
+      "pattern": "persistence",
+      "polarity": "negative",
+      "site": "persistence-negative",
+      "inputs": [
+        {
+          "at_seconds": 0,
+          "alertname": "CorrTestShowcaseV2_persistence_unmatched",
+          "status": "firing",
+          "source_id": "persistence-negative-1",
+          "device": "device-one",
+          "oscar_source": "snmp"
+        }
+      ],
+      "observe_seconds": 90,
+      "expected_parent_history": 0,
+      "expected_existing_parent_links": 0
+    },
+    {
+      "id": "parent_child-positive",
+      "pattern": "parent_child",
+      "polarity": "positive",
+      "site": "parent_child-positive",
+      "inputs": [
+        {
+          "at_seconds": 0,
+          "alertname": "CorrTestShowcaseV2_parent_child_parent",
+          "status": "firing",
+          "source_id": "parent_child-positive-1",
+          "device": "device-1",
+          "oscar_source": "snmp"
+        },
+        {
+          "at_seconds": 3,
+          "alertname": "CorrTestShowcaseV2_parent_child_child",
+          "status": "firing",
+          "source_id": "parent_child-positive-2",
+          "device": "device-2",
+          "oscar_source": "snmp"
+        }
+      ],
+      "observe_seconds": 90,
+      "expected_parent_history": 0,
+      "expected_existing_parent_links": 1
+    },
+    {
+      "id": "parent_child-negative",
+      "pattern": "parent_child",
+      "polarity": "negative",
+      "site": "parent_child-negative",
+      "inputs": [
+        {
+          "at_seconds": 0,
+          "alertname": "CorrTestShowcaseV2_parent_child_child",
+          "status": "firing",
+          "source_id": "parent_child-negative-1",
+          "device": "device-one",
+          "oscar_source": "snmp"
+        }
+      ],
+      "observe_seconds": 90,
+      "expected_parent_history": 0,
+      "expected_existing_parent_links": 0
+    }
+  ],
+  "input_validity_seconds": 600,
+  "cleanup": "retained-dirty-no-automatic-clear-or-delete",
+  "unsupported": [
+    "exact-occurrence-persistence",
+    "production-duration-mapped-persistence",
+    "physical-recovery",
+    "collector-health-absence",
+    "notification-provider-delivery",
+    "crash-recovery",
+    "production-capacity"
+  ]
+}
