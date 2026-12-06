@@ -188,3 +188,51 @@ func TestCreateRunReservedIsAtomic(t *testing.T) {
 		t.Fatalf("abandoned run kept its reservation: %v", held)
 	}
 }
+
+// TestCompletionReleasesReservationEagerly is OSC-507: a precheck completing
+// CLEAN (camp_a08b237f54b43c2a) left its row in target_reservations until the
+// next admission pruned it. Completion with verified cleanup must delete the
+// row itself; DIRTY or UNKNOWN must keep it.
+func TestCompletionReleasesReservationEagerly(t *testing.T) {
+	ctx, d := context.Background(), openCampaignDB(t)
+	now := time.Now()
+	rows := func() int {
+		var n int
+		if err := d.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM target_reservations`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	complete := func(id string, cleanup domain.CleanupStatus) {
+		newCampaign(t, d, id)
+		if err := d.ReserveTarget(ctx, "t_"+id, id, ReservationCampaign, now); err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range []domain.CampaignStatus{domain.CampaignRunning, domain.CampaignDraining, domain.CampaignCleaningUp} {
+			if err := d.TransitionCampaign(ctx, id, s, now, "x"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := d.CompleteCampaign(ctx, id, domain.VerdictPass, cleanup, true, nil, nil, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	complete("camp_dirty", domain.CleanupDirty)
+	complete("camp_unknown", domain.CleanupUnknown)
+	if n := rows(); n != 2 {
+		t.Fatalf("DIRTY and UNKNOWN must hold: %d rows", n)
+	}
+	complete("camp_clean", domain.CleanupClean)
+	if n := rows(); n != 2 {
+		t.Fatalf("CLEAN completion left its row: %d rows", n)
+	}
+	if err := d.SetCampaignCleanup(ctx, "camp_dirty", domain.CleanupClean, now, "retry"); err != nil {
+		t.Fatal(err)
+	}
+	if n := rows(); n != 1 {
+		t.Fatalf("cleanup retry to CLEAN left its row: %d rows", n)
+	}
+	if err := d.ReserveTarget(ctx, "t_camp_clean", "camp_next", ReservationCampaign, now); err != nil {
+		t.Fatalf("second admission on the released target: %v", err)
+	}
+}

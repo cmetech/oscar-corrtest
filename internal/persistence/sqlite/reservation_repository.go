@@ -30,14 +30,24 @@ type TargetReservation struct {
 	CreatedAt time.Time `json:"createdAt"`
 }
 
-// pruneReservations drops reservations whose owner has verified cleanup, so
-// release needs no hook on every completion path.
+// pruneReservations drops reservations whose owner has verified cleanup.
+// Completion and cleanup paths run it eagerly; admission runs it again.
 // Correlated EXISTS probes the owner's primary key: the ledger holds
 // millions of runs, and an IN subquery would scan them on every reservation.
 const pruneReservations = `DELETE FROM target_reservations WHERE
     (kind='campaign' AND EXISTS (SELECT 1 FROM campaigns c WHERE c.id=target_reservations.owner_id AND c.status='COMPLETED' AND c.cleanup_status IN ('CLEAN','NOT_REQUIRED')))
     OR (kind='run' AND (EXISTS (SELECT 1 FROM runs r WHERE r.id=target_reservations.owner_id AND r.status IN ('COMPLETED','INTERRUPTED') AND r.cleanup_status IN ('CLEAN','NOT_REQUIRED'))
         OR NOT EXISTS (SELECT 1 FROM runs r WHERE r.id=target_reservations.owner_id)))`
+
+// releaseVerified runs pruneReservations inside a completion or cleanup
+// transaction, so a verified-clean owner frees its target at once rather than
+// at the next admission (OSC-507).
+func releaseVerified(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, pruneReservations); err != nil {
+		return fmt.Errorf("release reservations: %w", err)
+	}
+	return nil
+}
 
 // ReserveTarget atomically records a reservation, or returns ErrTargetReserved
 // naming the holder.

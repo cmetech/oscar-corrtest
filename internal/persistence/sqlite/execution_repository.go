@@ -72,6 +72,9 @@ func (d *Database) FinalizeRun(ctx context.Context, id string, facts domain.Exec
 	if _, err := appendEvent(ctx, tx, domain.RunEvent{RunID: id, Type: "run.transition", Level: "info", OccurredAt: at, Summary: "Run completed", DetailJSON: string(detail)}); err != nil {
 		return err
 	}
+	if err := releaseVerified(ctx, tx); err != nil {
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit run completion: %w", err)
 	}
