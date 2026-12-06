@@ -109,6 +109,7 @@ func (d *Database) GetCampaignSuite(ctx context.Context, name string) (domain.Ca
 }
 
 func (d *Database) querySuites(ctx context.Context, where string, args ...any) ([]domain.CampaignSuite, error) {
+	// #nosec G202 -- callers pass compile-time constant clauses; values stay bound parameters.
 	rows, err := d.db.QueryContext(ctx, `SELECT name, members_json, updated_at FROM campaign_suites`+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list suites: %w", err)
@@ -202,6 +203,7 @@ func (d *Database) CampaignSuiteRuns(ctx context.Context, suite string) ([]domai
 }
 
 func (d *Database) querySuiteRuns(ctx context.Context, where string, args ...any) ([]domain.CampaignSuiteRun, error) {
+	// #nosec G202 -- callers pass compile-time constant clauses; values stay bound parameters.
 	rows, err := d.db.QueryContext(ctx, `SELECT id, suite, release_label, target_id, status, verdict, members_json, comparison_json, started_at, ended_at FROM campaign_suite_runs`+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list suite runs: %w", err)
