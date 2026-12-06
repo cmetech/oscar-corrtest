@@ -56,6 +56,9 @@ type CampaignOptions struct {
 	PrecheckOnly    bool
 	Provenance      *domain.CampaignProvenance
 	SkipLanes       []string // lanes switched off by option (scenario.SkippableLanes)
+	// ScenarioVersion and ScenarioVersionHash identify a saved version (ledger
+	// number and file SHA-256); empty means the built-in's Version and Hash.
+	ScenarioVersion, ScenarioVersionHash string
 }
 
 // CampaignView is a campaign plus its most recent events, for status endpoints.
@@ -99,7 +102,9 @@ func (r *Runtime) releaseCampaign() {
 
 // StartCampaign persists a PRECHECK campaign and runs the engine in the background.
 func (r *Runtime) StartCampaign(ctx context.Context, o CampaignOptions) (domain.Campaign, error) {
-	if o.Scenario.NativeWorkload != nil && !lane.RegisteredWorkload(o.Scenario, o.Scenario.Hash()) {
+	// A custom (saved, edited) workload runs on its own validation; only a
+	// workload claiming to be a frozen built-in must match it exactly.
+	if o.Scenario.NativeWorkload != nil && !o.Scenario.Custom && !lane.RegisteredWorkload(o.Scenario, o.Scenario.Hash()) {
 		return domain.Campaign{}, ErrCampaignWorkload
 	}
 	if err := validateCampaignProvenance(&o); err != nil {
@@ -112,8 +117,12 @@ func (r *Runtime) StartCampaign(ctx context.Context, o CampaignOptions) (domain.
 	if _, err := rand.Read(raw[:]); err != nil {
 		return domain.Campaign{}, fmt.Errorf("create campaign id: %w", err)
 	}
+	if o.ScenarioVersion == "" {
+		o.ScenarioVersion, o.ScenarioVersionHash = o.Scenario.Version, o.Scenario.Hash()
+	}
 	c := domain.Campaign{
 		ID: "camp_" + hex.EncodeToString(raw[:]), ScenarioID: o.Scenario.ID, ScenarioHash: o.Scenario.Hash(), Custom: o.Scenario.Custom,
+		ScenarioVersion: o.ScenarioVersion, ScenarioVersionHash: o.ScenarioVersionHash,
 		Trigger: o.Trigger, RunBy: o.RunBy, TriggerIdentity: o.TriggerIdentity, Status: domain.CampaignPrecheck, StartedAt: time.Now().UTC(),
 	}
 	execCtx, cancel := context.WithCancel(r.rootCtx)

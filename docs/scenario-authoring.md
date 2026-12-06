@@ -316,3 +316,16 @@ Optional `case.checkpoints` pauses after a one-based `afterEvent` ordinal. Each 
 The [staged sequence fixture](../scenarios/reliability/sequence-lifecycle-downstream.yaml) checks the first step, completed chronological tail, reversed-order negative control and exact source History recovery separately. Its negative case still matches the sequence rule. Neither trigger audit nor source History status proves synthetic-parent delivery or physical clear; see the reliability coverage document for model and transport limits.
 
 The [staged Cross-source fixture](../scenarios/reliability/cross-source-lifecycle-downstream.yaml) uses **injected `snmp`/`api` test labels, not trusted receiver provenance**. It checks first-tag/no-trigger, the required tag mix, exact source History recovery and a matched same-tag negative control through direct Alert Engine injection. It does not exercise actual SNMP or API receivers.
+
+## Saved campaign scenario versions
+
+`oscar-corrtest scenario import my-soak.yaml` stores a `CampaignScenario` file
+as the next immutable version of its `id` (`my-soak@1`, `my-soak@2`, ...).
+Importing identical bytes again reports the existing version. Versions are
+never changed or deleted. `oscar-corrtest scenario export my-soak@2` writes the
+stored file byte for byte; without `@N` it writes the latest.
+
+Start one with `oscar-corrtest campaign start --scenario my-soak@2`. A saved
+version runs as custom and is not qualification-comparable unless it evaluates
+to exactly a frozen built-in. Each campaign records the scenario name, version
+and version hash it ran.

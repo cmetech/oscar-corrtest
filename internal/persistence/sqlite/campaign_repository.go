@@ -17,8 +17,8 @@ func (d *Database) CreateCampaign(ctx context.Context, c domain.Campaign) error 
 }
 
 func createCampaign(ctx context.Context, tx *sql.Tx, c domain.Campaign) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO campaigns(id, scenario_id, scenario_hash, custom, trigger, run_by, trigger_identity, status, started_at)
-        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`, c.ID, c.ScenarioID, c.ScenarioHash, c.Custom, c.Trigger, c.RunBy, c.TriggerIdentity, string(c.Status), formatTime(c.StartedAt))
+	_, err := tx.ExecContext(ctx, `INSERT INTO campaigns(id, scenario_id, scenario_hash, scenario_version, scenario_version_hash, custom, trigger, run_by, trigger_identity, status, started_at)
+        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, c.ID, c.ScenarioID, c.ScenarioHash, c.ScenarioVersion, c.ScenarioVersionHash, c.Custom, c.Trigger, c.RunBy, c.TriggerIdentity, string(c.Status), formatTime(c.StartedAt))
 	if err != nil {
 		return fmt.Errorf("insert campaign: %w", err)
 	}
@@ -231,7 +231,7 @@ func (d *Database) SetCampaignCleanup(ctx context.Context, id string, cleanup do
 	})
 }
 
-const campaignSelect = `SELECT id, scenario_id, scenario_hash, custom, trigger, run_by, trigger_identity, status, verdict, cleanup_status,
+const campaignSelect = `SELECT id, scenario_id, scenario_hash, scenario_version, scenario_version_hash, custom, trigger, run_by, trigger_identity, status, verdict, cleanup_status,
     comparable, started_at, ended_at, scorecard_json, report_json FROM campaigns`
 
 func (d *Database) queryCampaigns(ctx context.Context, where string, args ...any) ([]domain.Campaign, error) {
@@ -245,7 +245,7 @@ func (d *Database) queryCampaigns(ctx context.Context, where string, args ...any
 		var c domain.Campaign
 		var verdict, cleanup, ended, score, report sql.NullString
 		var started string
-		if err := rows.Scan(&c.ID, &c.ScenarioID, &c.ScenarioHash, &c.Custom, &c.Trigger, &c.RunBy, &c.TriggerIdentity, &c.Status,
+		if err := rows.Scan(&c.ID, &c.ScenarioID, &c.ScenarioHash, &c.ScenarioVersion, &c.ScenarioVersionHash, &c.Custom, &c.Trigger, &c.RunBy, &c.TriggerIdentity, &c.Status,
 			&verdict, &cleanup, &c.Comparable, &started, &ended, &score, &report); err != nil {
 			return nil, err
 		}

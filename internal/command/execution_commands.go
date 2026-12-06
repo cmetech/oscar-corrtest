@@ -40,6 +40,9 @@ func (a *App) runScenario(ctx context.Context, args []string) int {
 	if args[0] == "import" {
 		return a.runScenarioImport(ctx, args[1:])
 	}
+	if args[0] == "export" {
+		return a.runScenarioExport(ctx, args[1:])
+	}
 	if args[0] != "list" {
 		return a.commandUsageError("scenario", fmt.Sprintf("unknown scenario action %q", args[0]))
 	}
@@ -116,6 +119,10 @@ func (a *App) runScenarioImport(ctx context.Context, args []string) int {
 		fmt.Fprintln(a.stderr, "scenario import: could not read source")
 		return 3
 	}
+	var head struct{ Kind string }
+	if yaml.Unmarshal(source, &head) == nil && head.Kind == campaign.FileKind {
+		return a.importCampaignScenario(ctx, source, *configPath, *dataDir, *output)
+	}
 	document, err := scenario.Decode(strings.NewReader(string(source)))
 	if err != nil {
 		fmt.Fprintf(a.stderr, "scenario import: %v\n", err)
@@ -140,6 +147,82 @@ func (a *App) runScenarioImport(ctx context.Context, args []string) int {
 		return a.writeJSON(record)
 	}
 	fmt.Fprintf(a.stdout, "Imported scenario %s (%s)\n", record.Name, record.ID)
+	return 0
+}
+
+type campaignScenarioRuntime interface {
+	SaveCampaignScenario(context.Context, []byte) (domain.CampaignScenarioVersion, bool, error)
+	CampaignScenarioVersion(context.Context, string) (domain.CampaignScenarioVersion, error)
+}
+
+// importCampaignScenario stores a campaign scenario file as a new immutable
+// version under its id; identical content reports the existing version.
+func (a *App) importCampaignScenario(ctx context.Context, source []byte, configPath, dataDir, output string) int {
+	if _, err := campaign.DecodeFile(bytes.NewReader(source)); err != nil {
+		fmt.Fprintf(a.stderr, "scenario import: %v\n", err)
+		return 3
+	}
+	application, code := a.openRuntime(ctx, config.Overrides{ConfigPath: configPath, DataDir: dataDir})
+	if code != 0 {
+		return code
+	}
+	defer application.Close()
+	store, ok := application.(campaignScenarioRuntime)
+	if !ok {
+		fmt.Fprintln(a.stderr, "scenario import is unavailable")
+		return 1
+	}
+	v, created, err := store.SaveCampaignScenario(ctx, source)
+	if err != nil {
+		fmt.Fprintf(a.stderr, "scenario import: %v\n", err)
+		return 1
+	}
+	if output == "json" {
+		return a.writeJSON(struct {
+			domain.CampaignScenarioVersion
+			Created bool `json:"created"`
+		}{v, created})
+	}
+	verb := "Saved"
+	if !created {
+		verb = "Unchanged, already"
+	}
+	fmt.Fprintf(a.stdout, "%s campaign scenario %s@%d (sha256 %s)\n", verb, v.Name, v.Version, v.SHA256)
+	return 0
+}
+
+// runScenarioExport writes a saved campaign scenario version byte for byte.
+func (a *App) runScenarioExport(ctx context.Context, args []string) int {
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		fmt.Fprintln(a.stderr, "usage: oscar-corrtest scenario export <name>[@version]")
+		return 2
+	}
+	ref := args[0]
+	flags := flag.NewFlagSet("scenario export", flag.ContinueOnError)
+	flags.SetOutput(a.stderr)
+	configPath, dataDir := commonConfigFlags(flags)
+	if err := flags.Parse(args[1:]); err != nil || flags.NArg() != 0 {
+		return 2
+	}
+	application, code := a.openRuntime(ctx, config.Overrides{ConfigPath: *configPath, DataDir: *dataDir})
+	if code != 0 {
+		return code
+	}
+	defer application.Close()
+	store, ok := application.(campaignScenarioRuntime)
+	if !ok {
+		fmt.Fprintln(a.stderr, "scenario export is unavailable")
+		return 1
+	}
+	v, err := store.CampaignScenarioVersion(ctx, ref)
+	if err != nil {
+		fmt.Fprintf(a.stderr, "scenario export: %v\n", err)
+		return 3
+	}
+	if _, err := a.stdout.Write(v.Source); err != nil {
+		fmt.Fprintf(a.stderr, "scenario export: %v\n", err)
+		return 1
+	}
 	return 0
 }
 

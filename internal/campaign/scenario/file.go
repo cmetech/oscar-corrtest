@@ -411,3 +411,23 @@ func BuiltinFileRefs() []string {
 	}
 	return names
 }
+
+// ResolvedDocuments is the correlation document each lane reference resolves
+// to, keyed "setA[0]"; a saved version stores it so later runs can prove the
+// references still mean what they meant when saved.
+func (f File) ResolvedDocuments() (map[string]corr.Scenario, error) {
+	out := map[string]corr.Scenario{}
+	if f.Lanes == nil || f.Lanes.Correlation == nil {
+		return out, nil
+	}
+	for set, refs := range map[string][]CaseRef{"setA": f.Lanes.Correlation.SetA, "setB": f.Lanes.Correlation.SetB} {
+		for i, ref := range refs {
+			doc, err := ref.Document()
+			if err != nil {
+				return nil, err
+			}
+			out[fmt.Sprintf("%s[%d]", set, i)] = doc
+		}
+	}
+	return out, nil
+}

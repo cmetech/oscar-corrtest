@@ -22,15 +22,18 @@ const (
 // agent|human (UI is always human). Zero EndedAt means not ended.
 type Campaign struct {
 	ID, ScenarioID, ScenarioHash string
-	Custom                       bool
-	Trigger, RunBy               string
-	TriggerIdentity              string
-	Status                       CampaignStatus
-	Verdict                      Verdict
-	Cleanup                      CleanupStatus
-	Comparable                   bool
-	StartedAt, EndedAt           time.Time
-	Scorecard, Report            json.RawMessage
+	// ScenarioVersion and ScenarioVersionHash name exactly what ran: a saved
+	// version's ledger number and file SHA-256, or a built-in's version and hash.
+	ScenarioVersion, ScenarioVersionHash string
+	Custom                               bool
+	Trigger, RunBy                       string
+	TriggerIdentity                      string
+	Status                               CampaignStatus
+	Verdict                              Verdict
+	Cleanup                              CleanupStatus
+	Comparable                           bool
+	StartedAt, EndedAt                   time.Time
+	Scorecard, Report                    json.RawMessage
 }
 
 // CampaignSummary is a Campaign without its Scorecard and Report, for lists.
@@ -152,4 +155,15 @@ type CampaignEvent struct {
 	OccurredAt time.Time
 	Summary    string
 	Detail     json.RawMessage
+}
+
+// CampaignScenarioVersion is one immutable saved campaign scenario version:
+// the exact file bytes and the correlation documents resolved when saved.
+type CampaignScenarioVersion struct {
+	Name      string          `json:"name"`
+	Version   int             `json:"version"`
+	SHA256    string          `json:"sha256"`
+	Source    []byte          `json:"-"`
+	Documents json.RawMessage `json:"documents"`
+	CreatedAt time.Time       `json:"createdAt"`
 }

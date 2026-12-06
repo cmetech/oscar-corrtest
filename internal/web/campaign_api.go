@@ -66,6 +66,11 @@ func apiError(w http.ResponseWriter, status int, code, message string) {
 	writeJSON(w, status, map[string]any{"error": map[string]string{"code": code, "message": message}})
 }
 
+// savedScenarioResolver resolves a saved campaign scenario version (OSC-491).
+type savedScenarioResolver interface {
+	ResolveCampaignScenario(context.Context, string) (campaignscenario.Scenario, domain.CampaignScenarioVersion, error)
+}
+
 // registerCampaignRoutes adds the JSON API. In bearer mode every route needs the
 // Authorization header (authHandler); otherwise POSTs run as "anonymous" from same-origin or non-browser callers.
 func registerCampaignRoutes(mux *http.ServeMux, data DataSource, workerMode bool) {
@@ -98,9 +103,20 @@ func registerCampaignRoutes(mux *http.ServeMux, data DataSource, workerMode bool
 				if !decodeStrict(w, r, &body) {
 					return
 				}
+				var version, versionHash string
 				s, ok := campaignscenario.Lookup(body.Scenario)
+				if saved, isSaved := data.(savedScenarioResolver); !ok && isSaved {
+					var v domain.CampaignScenarioVersion
+					var err error
+					if s, v, err = saved.ResolveCampaignScenario(r.Context(), body.Scenario); err == nil {
+						ok, version, versionHash = true, strconv.Itoa(v.Version), v.SHA256
+					} else if !errors.Is(err, appruntime.ErrUnknownScenarioVersion) {
+						apiError(w, http.StatusBadRequest, "invalid_scenario", err.Error())
+						return
+					}
+				}
 				if !ok {
-					apiError(w, http.StatusBadRequest, "unknown_scenario", "scenario must be a registered id@version selector")
+					apiError(w, http.StatusBadRequest, "unknown_scenario", "scenario must be a registered id@version selector or a saved name[@N]")
 					return
 				}
 				s, err := lane.ConfigureShare(s, body.ManagedShare)
@@ -124,6 +140,7 @@ func registerCampaignRoutes(mux *http.ServeMux, data DataSource, workerMode bool
 				c, err := ctl.StartCampaign(r.Context(), appruntime.CampaignOptions{
 					Scenario: s, Trigger: "cli", TriggerIdentity: identity, RunBy: body.RunBy,
 					Acknowledged: body.Acknowledged, PrecheckOnly: precheckOnly, Provenance: body.Provenance, SkipLanes: body.SkipLanes,
+					ScenarioVersion: version, ScenarioVersionHash: versionHash,
 				})
 				if errors.Is(err, appruntime.ErrCampaignActive) {
 					apiError(w, http.StatusConflict, "campaign_active", err.Error())
