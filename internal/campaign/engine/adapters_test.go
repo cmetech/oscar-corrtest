@@ -309,10 +309,10 @@ func TestNewFromConfig(t *testing.T) {
 	}{
 		{"valid", func(*campaign.Config) {}, host, true},
 		{"no metrics credential (optional)", func(c *campaign.Config) { c.MetricsCredentialFile = "" }, host, true},
-		{"missing probe key", func(c *campaign.Config) { c.ProbeKeyFile = "" }, host, false},
+		{"missing probe key", func(c *campaign.Config) { c.ProbeKeyFile = "" }, host, true},
 		{"unknown target", func(*campaign.Config) {}, stubHost{db: db, dataDir: data, err: errors.New("not found")}, false},
-		{"missing worker token", func(c *campaign.Config) { c.WorkerTokenFile = filepath.Join(dir, "nope") }, host, false},
-		{"missing snow credential", func(c *campaign.Config) { c.SNOWCredentialFile = filepath.Join(dir, "nope") }, host, false},
+		{"missing worker token", func(c *campaign.Config) { c.WorkerTokenFile = filepath.Join(dir, "nope") }, host, true},
+		{"missing snow credential", func(c *campaign.Config) { c.SNOWCredentialFile = filepath.Join(dir, "nope") }, host, true},
 		{"short front-office dir", func(c *campaign.Config) { c.FrontOfficeDir = dir }, host, false},
 		{"bad sink CA", func(c *campaign.Config) { c.SinkCAFile = token }, host, false},
 	} {
@@ -322,6 +322,12 @@ func TestNewFromConfig(t *testing.T) {
 			e, err := NewFromConfig(context.Background(), cfg, tc.host)
 			if tc.ok != (err == nil) {
 				t.Fatalf("err %v", err)
+			}
+			if strings.HasPrefix(tc.name, "missing ") { // OSC-492 AC-2: a step-only engine that refuses lane campaigns
+				if e.d.laneUnavailable == nil || e.d.Steps == nil || e.d.Worker != nil {
+					t.Fatalf("step-only deps %+v", e.d)
+				}
+				return
 			}
 			if tc.ok && (e.d.CampaignNotifier != "CAMPAIGN_SINK" || e.d.IngestURL != "https://oscar.home.arpa" || len(e.d.FrontOfficeUsers) != 4 || e.d.Precheck == nil || e.d.TaskRuns == nil) {
 				t.Fatalf("deps %+v", e.d)

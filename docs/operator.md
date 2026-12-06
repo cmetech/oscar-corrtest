@@ -112,6 +112,30 @@ options event. Each campaign stores the target it was admitted on; recovery
 and `campaign cleanup` refuse to touch a campaign from a service now
 configured for another target, and its reservation stays held.
 
+Step-only campaigns (a `CampaignScenario` with `setup`, `checks` and
+`teardown` but no `lanes`) run in the step executor: setup in order, then
+checks (`when: during` at `at` after start, `when: after` by default), then
+every teardown step, even after a failure or a stop. They need no beast01
+worker, notification sink, SNOW credential or probe key; if those files are
+missing the service still starts and refuses only lane campaigns. Step types
+are `create-rule`, `create-policy`, `send-alert`, `wait-until`,
+`check-alert`, `check-ticket` (Elastic cases on the target's ticket backend),
+`check-notification`, `cleanup` and `api-call`. An `api-call` must declare
+`effect` and a `cleanup` request; a global one also declares `prior`, the
+read whose answer is saved before the change and put back at teardown with
+read-back evidence; a `credentialProducing` call must list `secretOutputs`.
+A check's `between: {from, to, max}` fails when the gap between two events
+recorded by earlier steps (`<step>.sent`, `.seen`, `.opened`, `.comment`)
+exceeds `max`. Every mutation is journaled before it is sent; a create whose
+answer was lost is never repeated, and teardown finds it by its owned name.
+Cleanup reports `CLEAN` only when verified, else `DIRTY` or `UNKNOWN`. Step
+evidence is sanitized before it is stored: secret keys, declared secret
+outputs, stored credential values (raw, URL-encoded, base64), URL queries and
+error text are redacted before the 64 KiB cap, unparseable bodies keep only
+size and type, and a run stores at most 64 MiB of bodies. Headers are never
+captured. `campaign start --scenario resend-policy@v1` runs the shipped
+resend-policy test (global effect: disposable targets only).
+
 To clear a reservation that looks stale, never delete the row by hand. First
 check its owner (`runs show <id>` or `campaign status <id>`). If the owner is
 unfinished or its cleanup is `DIRTY` or `UNKNOWN`, the target may still carry

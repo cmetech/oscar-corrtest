@@ -1,5 +1,64 @@
 {
   "$defs": {
+    "aPICall": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "additionalProperties": {},
+          "type": "object"
+        },
+        "cleanup": {
+          "$ref": "#/$defs/request"
+        },
+        "credentialProducing": {
+          "type": "boolean"
+        },
+        "method": {
+          "enum": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "prior": {
+          "$ref": "#/$defs/request"
+        },
+        "secretOutputs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "method",
+        "path"
+      ],
+      "type": "object"
+    },
+    "alertStep": {
+      "additionalProperties": false,
+      "properties": {
+        "labels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
     "baselineSpec": {
       "additionalProperties": false,
       "properties": {
@@ -49,6 +108,27 @@
           "type": "number"
         }
       },
+      "type": "object"
+    },
+    "between": {
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "max": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "max"
+      ],
       "type": "object"
     },
     "breakerSpec": {
@@ -172,6 +252,24 @@
         },
         "targetSeverity": {
           "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "expect": {
+      "additionalProperties": false,
+      "properties": {
+        "alert": {
+          "type": "string"
+        },
+        "comments": {
+          "type": "integer"
+        },
+        "notifications": {
+          "type": "integer"
+        },
+        "ticketed": {
+          "type": "boolean"
         }
       },
       "type": "object"
@@ -481,6 +579,43 @@
       },
       "type": "object"
     },
+    "policyStep": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "notification",
+            "ticket"
+          ]
+        },
+        "every": {
+          "type": "integer"
+        },
+        "interval": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "maxResends": {
+          "type": "integer"
+        },
+        "mode": {
+          "enum": [
+            "time",
+            "occurrences",
+            "either"
+          ]
+        },
+        "notifier": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "notifier",
+        "action",
+        "mode"
+      ],
+      "type": "object"
+    },
     "precheckLimits": {
       "additionalProperties": false,
       "properties": {
@@ -560,6 +695,32 @@
       },
       "type": "object"
     },
+    "request": {
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "additionalProperties": {},
+          "type": "object"
+        },
+        "method": {
+          "enum": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE"
+          ]
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "method",
+        "path"
+      ],
+      "type": "object"
+    },
     "resendLane": {
       "additionalProperties": false,
       "properties": {
@@ -578,6 +739,47 @@
           "type": "string"
         }
       },
+      "type": "object"
+    },
+    "ruleStep": {
+      "additionalProperties": false,
+      "properties": {
+        "alert": {
+          "type": "string"
+        },
+        "emitAlertName": {
+          "type": "string"
+        },
+        "emitLabels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "groupBy": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "minCount": {
+          "type": "integer"
+        },
+        "pattern": {
+          "enum": [
+            "flood",
+            "threshold",
+            "persistence"
+          ]
+        },
+        "windowSeconds": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "pattern",
+        "alert"
+      ],
       "type": "object"
     },
     "standingSpec": {
@@ -606,17 +808,59 @@
     "step": {
       "additionalProperties": false,
       "properties": {
+        "alert": {
+          "$ref": "#/$defs/alertStep"
+        },
+        "at": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "between": {
+          "$ref": "#/$defs/between"
+        },
+        "call": {
+          "$ref": "#/$defs/aPICall"
+        },
         "effect": {
           "enum": [
             "owned",
             "global"
           ]
         },
+        "expect": {
+          "$ref": "#/$defs/expect"
+        },
         "name": {
           "type": "string"
         },
-        "type": {
+        "policy": {
+          "$ref": "#/$defs/policyStep"
+        },
+        "rule": {
+          "$ref": "#/$defs/ruleStep"
+        },
+        "timeout": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
           "type": "string"
+        },
+        "type": {
+          "enum": [
+            "create-rule",
+            "create-policy",
+            "send-alert",
+            "wait-until",
+            "check-alert",
+            "check-ticket",
+            "check-notification",
+            "cleanup",
+            "api-call"
+          ]
+        },
+        "when": {
+          "enum": [
+            "during",
+            "after"
+          ]
         }
       },
       "required": [

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -47,14 +48,20 @@ const ingestPath = "/ext/alertmanager/api/v2/alerts"
 
 // NewFromConfig wires the engine to the real clients named by cfg.
 func NewFromConfig(ctx context.Context, cfg campaign.Config, host Host) (*Engine, error) {
+	var missing error
 	for name, path := range map[string]string{"worker token": cfg.WorkerTokenFile, "sink admin token": cfg.SinkAdminTokenFile,
 		"metrics credential": cfg.MetricsCredentialFile, "SNOW credential": cfg.SNOWCredentialFile, "probe key": cfg.ProbeKeyFile} {
 		if path == "" && name == "metrics credential" { // optional (campaign.Config)
 			continue
 		}
 		if _, err := os.Stat(path); err != nil { // fail at startup, not mid-campaign
-			return nil, fmt.Errorf("%s file is not readable", name)
+			missing = errors.Join(missing, fmt.Errorf("%s file is not readable", name))
 		}
+	}
+	if missing != nil {
+		// Capability-based wiring (OSC-492 AC-2): step-only scenarios run
+		// without the worker, sink, SNOW or probe; lane campaigns are refused.
+		return newStepOnly(ctx, host, cfg.TargetID, missing)
 	}
 	target, oc, err := host.CampaignTarget(ctx, cfg.TargetID)
 	if err != nil {
@@ -111,7 +118,11 @@ func NewFromConfig(ctx context.Context, cfg campaign.Config, host Host) (*Engine
 	if err := os.MkdirAll(reportDir, 0o700); err != nil {
 		return nil, fmt.Errorf("campaign report directory: %w", err)
 	}
-	d := Deps{ObserverDir: cfg.NativeObserverDir, ReportDir: reportDir, Store: db, Worker: wc, Target: oscarTarget{oc}, SNOW: snow, Sink: sink, Metrics: metrics, Probe: probe,
+	steps, err := newOscarSteps(ctx, host, target, oc)
+	if err != nil {
+		return nil, err
+	}
+	d := Deps{Steps: steps, ObserverDir: cfg.NativeObserverDir, ReportDir: reportDir, Store: db, Worker: wc, Target: oscarTarget{oc}, SNOW: snow, Sink: sink, Metrics: metrics, Probe: probe,
 		Correlate: host.ExecuteScenarioForCampaign, ExportRun: host.ExportRun, NotifyCampaign: host.NotifyCampaign, TargetID: target.ID, IngestURL: root, CampaignNotifier: notifier,
 		FrontOfficeURL: root, FrontOfficeHTTP: targetHTTP, FrontOfficeUsers: users, Fingerprint: targetops.FingerprintPolicies{C: oc}}
 	d.nativeSender, err = lane.NewAlertmanagerSender(root+ingestPath, target.TLS.CAPath, 10*time.Second)
@@ -370,3 +381,100 @@ func (t oscarTarget) PostAlertGroup(ctx context.Context, req oscar.AlertGroupReq
 	}
 	return 0, err // transport failure or timeout: outcome unknown
 }
+
+// newStepOnly wires an engine that runs only step-only scenarios.
+func newStepOnly(ctx context.Context, host Host, targetID string, why error) (*Engine, error) {
+	target, oc, err := host.CampaignTarget(ctx, targetID)
+	if err != nil {
+		return nil, fmt.Errorf("campaign target: %w", err)
+	}
+	if host.CampaignDataDir() == "" {
+		return nil, errors.New("campaign data directory is not set")
+	}
+	reportDir := filepath.Join(host.CampaignDataDir(), "campaigns")
+	if err := os.MkdirAll(reportDir, 0o700); err != nil {
+		return nil, fmt.Errorf("campaign report directory: %w", err)
+	}
+	steps, err := newOscarSteps(ctx, host, target, oc)
+	if err != nil {
+		return nil, err
+	}
+	d := Deps{Store: host.CampaignDatabase(), Target: oscarTarget{oc}, Steps: steps, TargetID: target.ID, ReportDir: reportDir,
+		ExportRun: host.ExportRun, NotifyCampaign: host.NotifyCampaign, laneUnavailable: why}
+	return New(d, worker.RealClock{}), nil
+}
+
+// oscarSteps implements StepOps with the target's OSCAR client and its
+// Kibana Cases binding.
+type oscarSteps struct {
+	c       *oscar.Client
+	cases   *oscar.ElasticCases // nil without a ticket backend
+	secrets []string
+}
+
+func newOscarSteps(_ context.Context, host Host, target domain.Target, oc *oscar.Client) (oscarSteps, error) {
+	getenv := os.Getenv
+	if h, ok := host.(interface{ CampaignGetenv(string) string }); ok {
+		getenv = h.CampaignGetenv
+	}
+	s := oscarSteps{c: oc}
+	if v, err := oscar.ResolveCredential(target.Credential, getenv); err == nil && v != "" {
+		s.secrets = append(s.secrets, v)
+	}
+	if tb := target.TicketBackend; tb != nil {
+		cases, err := oscar.NewElasticCases(*tb, oscar.Options{Getenv: getenv})
+		if err != nil {
+			return s, fmt.Errorf("ticket backend: %w", err)
+		}
+		s.cases = cases
+		if v, err := oscar.ResolveCredential(tb.Credential, getenv); err == nil && v != "" {
+			s.secrets = append(s.secrets, v)
+		}
+	}
+	return s, nil
+}
+
+func (s oscarSteps) CreateRule(ctx context.Context, rule compiler.RulePlan) (string, error) {
+	r, err := s.c.CreateRule(ctx, rule)
+	return strconv.Itoa(r.ID), err
+}
+
+func (s oscarSteps) FindRules(ctx context.Context, name string) ([]string, error) {
+	rules, err := s.c.FindRules(ctx, name)
+	ids := make([]string, len(rules))
+	for i, r := range rules {
+		ids[i] = strconv.Itoa(r.ID)
+	}
+	return ids, err
+}
+
+func (s oscarSteps) DeleteRule(ctx context.Context, id string) error {
+	n, err := strconv.Atoi(id)
+	if err != nil {
+		return err
+	}
+	return s.c.DeleteRule(ctx, n)
+}
+
+func (s oscarSteps) Call(ctx context.Context, method, path string, body any) (int, []byte, error) {
+	return s.c.DoRaw(ctx, method, path, body)
+}
+
+func (s oscarSteps) FindCase(ctx context.Context, ticketID string) (oscar.TicketCase, bool, error) {
+	if s.cases == nil {
+		return oscar.TicketCase{}, false, errors.New("target has no ticket backend")
+	}
+	c, err := s.cases.FindCase(ctx, oscar.CaseLookup{TicketID: ticketID}, 0)
+	var nf *oscar.CaseNotFoundError
+	if errors.As(err, &nf) {
+		return c, false, nil
+	}
+	return c, err == nil, err
+}
+
+func (s oscarSteps) Notifications(ctx context.Context, fingerprint string, start, end time.Time) (int, error) {
+	rows, err := s.c.NotificationAudit(ctx, fingerprint, start, end)
+	return len(rows), err
+}
+
+func (s oscarSteps) Secrets() []string { return s.secrets }

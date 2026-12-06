@@ -728,3 +728,9 @@ func httpClientFor(policy domain.TLSPolicy, label string) (*http.Client, error) 
 	transport.TLSClientConfig = tlsConfig
 	return &http.Client{Transport: transport, Timeout: 30 * time.Second}, nil
 }
+
+// DoRaw sends one JSON request and returns the status and body (CorrTest
+// api-call steps). Status 0 means the outcome is unknown.
+func (c *Client) DoRaw(ctx context.Context, method, path string, input any) (int, []byte, error) {
+	return c.do(ctx, method, path, nil, input)
+}

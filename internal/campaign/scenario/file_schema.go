@@ -77,6 +77,8 @@ func schemaOf(t reflect.Type, defs map[string]any) map[string]any {
 		return map[string]any{"type": "array", "items": schemaOf(t.Elem(), defs)}
 	case t.Kind() == reflect.Map:
 		return map[string]any{"type": "object", "additionalProperties": schemaOf(t.Elem(), defs)}
+	case t.Kind() == reflect.Interface:
+		return map[string]any{} // any JSON value (an api-call body)
 	case t.Kind() == reflect.Float64:
 		return map[string]any{"type": "number"}
 	case t.Kind() == reflect.Bool:

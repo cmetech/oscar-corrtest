@@ -328,6 +328,9 @@ type Scenario struct {
 	Limits         Limits              `json:"limits"`
 	Precheck       PrecheckLimits      `json:"precheck"`
 	Seed           int64               `json:"seed"`
+	// Steps are the setup, check and teardown steps (OSC-492); nil (and
+	// absent from the hash) for a lane-only scenario.
+	Steps *StepPlan `json:"steps,omitempty"`
 	// Effects is the source file's classified execution path (OSC-494);
 	// admission only, outside the hash and the recorded scenario.
 	Effects *Effects `json:"-"`
@@ -857,7 +860,7 @@ func Lookup(ref string) (Scenario, bool) {
 			return s, true
 		}
 	}
-	return Scenario{}, false
+	return FunctionalFile(ref)
 }
 
 // ByHash returns the built-in scenario with this content hash.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Step executor for campaign scenarios (OSC-492, migration 0019 widens the mutation journal kinds, additive). Step-only scenarios run setup, checks (`during`/`after`) and always teardown, without the beast01 worker, sink, SNOW or probe; a service missing those files now starts and refuses only lane campaigns. Typed steps, a guarded `api-call`, journal-before-send with owned-identity reconciliation (CLEAN only when verified), sanitized and bounded step evidence, `between` gap checks, global-setting save/restore with read-back evidence, and the shipped `resend-policy@v1` scenario. Owned step-only runs now share a target on the real engine (OSC-494 AC-2). Scenarios with both lanes and steps are refused for now.
+
 - Detached runs for agents (OSC-495). `run ... --detach [--client-request-id <id>] --output json` starts the run in the service and prints its ID; a retry with the same client request ID returns the existing run. `runs watch <id>` follows a service run, reconnects after a dropped connection and exits with a documented code per terminal state (0 only on PASS).
 
 - Release labels, automatic baselines, favorites and saved suites for campaigns (OSC-497, migration 0017, additive). `campaign start --release YY.M.P[-rcN]` labels a run and refuses a label that does not parse; a finished run saves its scenario baseline (or `no baseline`), which can be pinned at scenario or qualification level and is rejected with the reason when incompatible. Label corrections are audited and never rewrite reports. Starred scenarios lead the Campaigns page with a one-click pre-check. Suites run frozen members in order with one verdict and a comparison with the previous compatible suite run.
