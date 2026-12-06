@@ -188,7 +188,9 @@ func (a *App) campaignStart(ctx context.Context, name string, args []string, pre
 	runBy := flags.String("run-by", "human", "agent or human")
 	wait := flags.Bool("wait", false, "follow status until the campaign finishes")
 	var provenance domain.CampaignProvenance
+	var release *string
 	if !precheck {
+		release = flags.String("release", "", "OSCAR release under test, YY.M.P or YY.M.P-rcN (picks the automatic baseline)")
 		flags.Func("comparison-role", "role for a full qualification run", func(value string) error {
 			provenance.Role = domain.CampaignRole(value)
 			return nil
@@ -219,6 +221,9 @@ func (a *App) campaignStart(ctx context.Context, name string, args []string, pre
 	}
 	if len(skip) > 0 {
 		body["skipLanes"] = skip
+	}
+	if release != nil && *release != "" {
+		body["releaseLabel"] = *release
 	}
 	path := "/api/v1/campaign/runs"
 	if precheck {

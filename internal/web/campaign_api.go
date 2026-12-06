@@ -99,6 +99,7 @@ func registerCampaignRoutes(mux *http.ServeMux, data DataSource, workerMode bool
 					RunBy        string                     `json:"runBy"`
 					Provenance   *domain.CampaignProvenance `json:"provenance"`
 					SkipLanes    []string                   `json:"skipLanes"`
+					ReleaseLabel string                     `json:"releaseLabel"`
 				}
 				if !decodeStrict(w, r, &body) {
 					return
@@ -140,8 +141,12 @@ func registerCampaignRoutes(mux *http.ServeMux, data DataSource, workerMode bool
 				c, err := ctl.StartCampaign(r.Context(), appruntime.CampaignOptions{
 					Scenario: s, Trigger: "cli", TriggerIdentity: identity, RunBy: body.RunBy,
 					Acknowledged: body.Acknowledged, PrecheckOnly: precheckOnly, Provenance: body.Provenance, SkipLanes: body.SkipLanes,
-					ScenarioVersion: version, ScenarioVersionHash: versionHash,
+					ScenarioVersion: version, ScenarioVersionHash: versionHash, ReleaseLabel: body.ReleaseLabel,
 				})
+				if errors.Is(err, appruntime.ErrReleaseLabel) {
+					apiError(w, http.StatusBadRequest, "invalid_release_label", err.Error())
+					return
+				}
 				if errors.Is(err, appruntime.ErrCampaignActive) {
 					apiError(w, http.StatusConflict, "campaign_active", err.Error())
 					return
@@ -257,6 +262,11 @@ func registerCampaignRoutes(mux *http.ServeMux, data DataSource, workerMode bool
 			}
 			writeCampaignBundle(w, r, x, r.PathValue("id"))
 		})
+	}
+	if ctl, ok := data.(campaignController); ok {
+		if x, ok := data.(campaignReleaseAPI); ok {
+			registerCampaignReleaseRoutes(mux, ctl, x, post)
+		}
 	}
 	if wk, ok := data.(campaignWorker); ok && workerMode {
 		registerWorkerRoutes(mux, wk, post)

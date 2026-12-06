@@ -72,6 +72,7 @@ type ReferenceVariation struct {
 }
 
 type Comparison struct {
+	Level          string // always LevelQualification: states which comparison level applies
 	Mode           ComparisonMode
 	ScenarioHash   string
 	Reference      Scorecard
@@ -111,7 +112,7 @@ func CompareCompatible(references []IdentifiedScorecard, candidates []Identified
 
 	base := references[0]
 	seen := make(map[string]bool, len(references)+len(candidates))
-	res := Comparison{Mode: mode, ScenarioHash: scenarioHash, ReferenceCount: len(references), Provisional: len(references) == 1}
+	res := Comparison{Level: LevelQualification, Mode: mode, ScenarioHash: scenarioHash, ReferenceCount: len(references), Provisional: len(references) == 1}
 	var latestReferenceEnd time.Time
 	for _, r := range references {
 		if err := validateComparableRun(r, refRole, base, scenarioHash, seen); err != nil {

@@ -165,7 +165,47 @@ inputs. `GET /api/v1/campaign/compare` takes comma-separated `ids` and
 complete, clean, comparable evidence. References must also pass. A missing
 reference is reported as a missing baseline. The result shows run IDs, build
 provenance, the reference median and its minimum and maximum per headline. A
-single reference is provisional.
+single reference is provisional. This is the qualification comparison; its
+result states `Level: qualification`.
+
+### Release labels, baselines, favorites and suites
+
+`campaign start --release 26.4.7-rc3` (API `releaseLabel`, UI start form)
+labels a run with the OSCAR release under test. A label must parse as
+`YY.M.P` with an optional `-rcN`, or the run is refused; rc numbers order
+numerically and a final sorts above its rcs. When a labelled run finishes,
+CorrTest saves a scenario comparison in `campaign.Baseline`: the newest run on
+the highest release below its own with the same scenario version hash, target
+and observer configuration, verdict PASS, cleanup CLEAN, complete evidence and
+the same metric names and units. Each metric is checked against the
+scenario's regression percentage (default 20%); a zero baseline uses an
+absolute tolerance of 1, and a metric the run did not produce is reported
+missing and marks a regression. With no match the run shows `no baseline`,
+which is not a failure. Custom and step-only runs get scenario comparisons;
+they are never qualification-comparable.
+
+- `POST /api/v1/campaign/runs/{id}/baseline` `{"baselineId","level"}` pins a
+  baseline. `level` is `scenario` (default) or `qualification` (checked by the
+  unchanged comparer above); a baseline that fails the level's checks is
+  rejected with the reason (`422 baseline_rejected`).
+- `POST /api/v1/campaign/runs/{id}/release-label` `{"releaseLabel"}` corrects
+  a label. The change is audited as a `campaign.release_label` event; reports
+  and saved baselines already produced are not changed.
+- `GET|POST /api/v1/campaign/favorites` (`{"scenario","starred"}`) lists and
+  stars scenarios. Starred scenarios are listed first on the Campaigns page,
+  each with a one-click pre-check button.
+- `POST /api/v1/campaign/suites` `{"name","members":[{"scenario","required"}]}`
+  saves a named, ordered suite (built-in `id@version` or saved `name[@N]`);
+  `GET /api/v1/campaign/suites` lists them.
+  `POST /api/v1/campaign/suites/{name}/runs` `{"releaseLabel","runBy","provenance"}`
+  freezes the membership, required flags and each member's scenario version,
+  then runs the members in order, one campaign at a time.
+  `GET /api/v1/campaign/suite-runs[/{id}]` reads the one report: the suite
+  verdict is PASS only if every required member ended PASS (FAIL, an
+  interrupted run, or a member that never started fails it), and the
+  comparison with the previous passing suite run of the same frozen member
+  versions and target. A restart ends a running suite run as `INTERRUPTED`,
+  verdict FAIL.
 
 ## What is tested
 

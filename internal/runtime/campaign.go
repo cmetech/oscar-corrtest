@@ -59,6 +59,9 @@ type CampaignOptions struct {
 	// ScenarioVersion and ScenarioVersionHash identify a saved version (ledger
 	// number and file SHA-256); empty means the built-in's Version and Hash.
 	ScenarioVersion, ScenarioVersionHash string
+	// ReleaseLabel is the OSCAR release under test, YY.M.P[-rcN].
+	// shortcut: empty is accepted (no baseline) until OSCAR exposes its version (OSC-489) to fill it in.
+	ReleaseLabel string
 }
 
 // CampaignView is a campaign plus its most recent events, for status endpoints.
@@ -110,6 +113,9 @@ func (r *Runtime) StartCampaign(ctx context.Context, o CampaignOptions) (domain.
 	if err := validateCampaignProvenance(&o); err != nil {
 		return domain.Campaign{}, err
 	}
+	if err := ValidateReleaseLabel(o.ReleaseLabel); err != nil {
+		return domain.Campaign{}, err
+	}
 	if r.campaignEngine == nil {
 		return domain.Campaign{}, errors.New("campaign engine not configured")
 	}
@@ -122,7 +128,7 @@ func (r *Runtime) StartCampaign(ctx context.Context, o CampaignOptions) (domain.
 	}
 	c := domain.Campaign{
 		ID: "camp_" + hex.EncodeToString(raw[:]), ScenarioID: o.Scenario.ID, ScenarioHash: o.Scenario.Hash(), Custom: o.Scenario.Custom,
-		ScenarioVersion: o.ScenarioVersion, ScenarioVersionHash: o.ScenarioVersionHash,
+		ScenarioVersion: o.ScenarioVersion, ScenarioVersionHash: o.ScenarioVersionHash, ReleaseLabel: o.ReleaseLabel, TargetID: r.campaignTargetID(),
 		Trigger: o.Trigger, RunBy: o.RunBy, TriggerIdentity: o.TriggerIdentity, Status: domain.CampaignPrecheck, StartedAt: time.Now().UTC(),
 	}
 	execCtx, cancel := context.WithCancel(r.rootCtx)
@@ -161,7 +167,9 @@ func (r *Runtime) StartCampaign(ctx context.Context, o CampaignOptions) (domain.
 			_ = r.database.AppendCampaignEvent(stable, c.ID, "campaign.error", "error", "campaign engine failed: "+err.Error(), nil, time.Now().UTC())
 			// Leave a non-COMPLETED campaign for recovery; invalid transitions (already terminal) are ignored.
 			_ = r.database.TransitionCampaign(stable, c.ID, domain.CampaignInterrupted, time.Now().UTC(), "engine stopped before completion")
+			return
 		}
+		r.recordBaseline(stable, c.ID)
 	}()
 	return c, nil
 }
@@ -311,6 +319,8 @@ func (r *Runtime) recoverCampaigns(ctx context.Context) error {
 					retry = append(retry, c)
 				case err != nil:
 					r.logger.Error("campaign recovery failed", "campaign_id", c.ID, "error", err)
+				default:
+					r.recordBaseline(context.WithoutCancel(recoverCtx), c.ID)
 				}
 			}
 			if pending = retry; len(pending) == 0 {
