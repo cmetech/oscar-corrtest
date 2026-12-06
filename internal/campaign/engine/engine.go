@@ -166,6 +166,12 @@ type Deps struct {
 	Maintenance MaintOps
 	// Receivers is the receivers lane's surface; nil leaves it without evidence.
 	Receivers ReceiverOps
+	// Steps is the step executor's target surface (OSC-492); nil refuses
+	// scenarios with steps.
+	Steps StepOps
+	// laneUnavailable is why lane campaigns cannot run (a missing worker,
+	// sink, SNOW or probe credential); step-only scenarios still run (AC-2).
+	laneUnavailable error
 	// NotifyCampaign reports a terminal campaign (the runtime's Slack line); nil skips it.
 	// It must only log failures: the stored verdict and cleanup are already final.
 	NotifyCampaign func(ctx context.Context, c domain.Campaign)
@@ -199,6 +205,12 @@ type run struct {
 	id           string
 	s            scenario.Scenario
 	opts         runtime.CampaignOptions
+	// steps runs a mixed scenario's steps; lanesStopped (set by
+	// executeWithSteps) runs the after checks and teardown once the lanes
+	// drain, and stepsFailed is its outcome.
+	steps        *stepRun
+	lanesStopped func()
+	stepsFailed  bool
 	t0           time.Time
 	laneID       string
 
@@ -307,8 +319,20 @@ func (e *Engine) notifyFinished(ctx context.Context, id string) {
 }
 
 func (e *Engine) runCampaign(ctx context.Context, id string, o runtime.CampaignOptions) error {
+	if o.Scenario.Steps != nil && o.Scenario.Steps.StepOnly {
+		return e.runSteps(ctx, id, o)
+	}
 	stable := context.WithoutCancel(ctx)
+	if e.d.laneUnavailable != nil {
+		return e.refuse(stable, id, "lane campaigns unavailable: "+e.d.laneUnavailable.Error())
+	}
 	r := &run{e: e, id: id, s: o.Scenario, opts: o, laneID: id + "-baseline", cohorts: map[string]*cohortMember{}, fo: map[string][]score.FOSample{}}
+	if o.Scenario.Steps != nil { // lanes and steps: the lane phases run inside the executor
+		if e.d.Steps == nil {
+			return e.refuse(stable, id, "step executor not wired")
+		}
+		r.steps = newStepRun(e, id, o)
+	}
 	sc, _ := json.Marshal(o.Scenario)
 	if err := e.d.Store.AppendCampaignEvent(stable, id, scenarioEvent, "info", "campaign scenario recorded", sc, r.now()); err != nil {
 		return err
@@ -347,6 +371,9 @@ func (e *Engine) runCampaign(ctx context.Context, id string, o runtime.CampaignO
 	}
 	if err := r.transition(stable, domain.CampaignRunning, "pre-checks passed"); err != nil {
 		return err
+	}
+	if r.steps != nil {
+		return r.executeWithSteps(ctx)
 	}
 	return r.execute(ctx)
 }
@@ -398,6 +425,13 @@ func (e *Engine) recoverCampaign(ctx context.Context, id string) error {
 	if s, ok := r.recordedScenario(ctx); ok {
 		r.s = s
 	}
+	if r.s.Steps != nil && r.s.Steps.StepOnly {
+		// No lane was ever dispatched: clean up from the journal with no worker call.
+		return e.finishSteps(ctx, id, domain.VerdictInconclusive, "interrupted: recovered after restart", nil)
+	}
+	if e.d.laneUnavailable != nil {
+		return fmt.Errorf("recover %s: lane campaigns unavailable: %w", id, e.d.laneUnavailable)
+	}
 	// T0 is recorded before the lane start; with no T0 the lane never
 	// started, so there is no traffic to drain or score (ruling C41).
 	if _, err := r.store().RecentCampaignEvents(ctx, id, 1); err != nil {
@@ -447,6 +481,13 @@ func (e *Engine) Cleanup(ctx context.Context, id string) (domain.CleanupStatus, 
 	}
 	if s, ok := r.recordedScenario(ctx); ok {
 		r.s = s
+	}
+	if r.s.Steps != nil && r.s.Steps.StepOnly {
+		st, _ := newStepRun(e, id, runtime.CampaignOptions{Scenario: r.s}).restoreAll(ctx)
+		if err := e.d.Store.SetCampaignCleanup(ctx, id, st, r.now(), fmt.Sprintf("cleanup re-run: %s -> %s", c.Cleanup, st)); err != nil {
+			return "", err
+		}
+		return st, nil
 	}
 	if t0, ok := r.recordedT0(ctx); ok { // bounds the History read-back
 		r.t0 = t0

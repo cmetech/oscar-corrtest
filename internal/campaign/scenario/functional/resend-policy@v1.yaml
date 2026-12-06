@@ -1,0 +1,33 @@
+# Functional campaign scenario resend-policy@v1 (OSC-492 AC-9). Schema: docs/schema/campaign-scenario.schema.json
+# Creates a rule and a resend policy, sends one alert that OSCAR tickets to
+# Elastic (Kibana Cases), and passes only if the resend (a case comment)
+# lands inside the policy window. The policy is a global effect, so the run
+# needs a disposable target (oscar01, oscar-test). Step-only: no worker,
+# notification sink or ServiceNow credentials.
+apiVersion: corrtest.oscar/v1alpha1
+kind: CampaignScenario
+id: resend-policy
+version: v1
+custom: true
+phases:
+  - name: drain
+setup:
+  - name: rule
+    type: create-rule
+    effect: owned
+    rule: {pattern: flood, alert: CT_ResendPolicy, minCount: 1, windowSeconds: 300}
+  - name: policy
+    type: create-policy
+    effect: global
+    policy: {notifier: ELASTIC, action: ticket, mode: time, interval: 5m, maxResends: 1}
+  - name: fire
+    type: send-alert
+    effect: owned
+    alert: {name: CT_ResendPolicy, labels: {severity: major, create_ticket: elastic}}
+checks:
+  - name: ticket
+    type: check-ticket
+    timeout: 10m
+    expect: {alert: CT_ResendPolicy, comments: 1}
+    # The resend is due 5m after the ticket opens; allow 2m of scheduler lag.
+    between: {from: ticket.opened, to: ticket.comment, max: 7m}

@@ -43,15 +43,124 @@ type File struct {
 	Precheck   PrecheckLimits `json:"precheck,omitempty"`
 }
 
-// Step is a setup, check or teardown step. Step bodies and their execution
-// belong to the step executor (OSC-492); this is the closed skeleton.
+// Step types (OSC-492, design D3). api-call is the guarded escape hatch: it
+// must declare its cleanup and effect scope.
+const (
+	StepCreateRule        = "create-rule"
+	StepCreatePolicy      = "create-policy"
+	StepSendAlert         = "send-alert"
+	StepWaitUntil         = "wait-until"
+	StepCheckAlert        = "check-alert"
+	StepCheckTicket       = "check-ticket"
+	StepCheckNotification = "check-notification"
+	StepCleanup           = "cleanup"
+	StepAPICall           = "api-call"
+)
+
+// Step is a setup, check or teardown step, run by the step executor (OSC-492).
 type Step struct {
 	Name string `json:"name" required:"true"`
-	Type string `json:"type" required:"true"`
+	Type string `json:"type" required:"true" enum:"create-rule,create-policy,send-alert,wait-until,check-alert,check-ticket,check-notification,cleanup,api-call"`
 	// Effect is the step's scope on the target (OSC-494): owned objects
 	// matched by the run's own labels, or a global setting. An api-call step
 	// without one counts as global.
 	Effect string `json:"effect,omitempty" enum:"owned,global"`
+	// When places a check step: during runs At after the lanes start, after
+	// (the default) once the lanes stop.
+	When string        `json:"when,omitempty" enum:"during,after"`
+	At   time.Duration `json:"at,omitempty"`
+	// Timeout bounds wait-until and the polling of check steps (default 1m).
+	Timeout time.Duration `json:"timeout,omitempty"`
+	Rule    *RuleStep     `json:"rule,omitempty"`
+	Policy  *PolicyStep   `json:"policy,omitempty"`
+	Alert   *AlertStep    `json:"alert,omitempty"`
+	// Expect is what wait-until and check steps look for.
+	Expect *Expect `json:"expect,omitempty"`
+	// Between times the gap between two recorded events (AC-8).
+	Between *Between `json:"between,omitempty"`
+	Call    *APICall `json:"call,omitempty"`
+}
+
+// RuleStep is a correlation rule matching only the run's own labelled alerts
+// (OSC-494 AC-7): CorrTest adds the run label to its match.
+type RuleStep struct {
+	Pattern       string   `json:"pattern" required:"true" enum:"flood,threshold,persistence"`
+	Alert         string   `json:"alert" required:"true"`
+	WindowSeconds int      `json:"windowSeconds,omitempty"`
+	MinCount      int      `json:"minCount,omitempty"`
+	GroupBy       []string `json:"groupBy,omitempty"`
+	EmitAlertName string   `json:"emitAlertName,omitempty"`
+	// EmitLabels are added to the synthetic alert (for example create_ticket).
+	EmitLabels map[string]string `json:"emitLabels,omitempty"`
+}
+
+// PolicyStep is a resend policy limited to the run's alerts by condition.
+type PolicyStep struct {
+	Notifier   string        `json:"notifier" required:"true"`
+	Action     string        `json:"action" required:"true" enum:"notification,ticket"`
+	Mode       string        `json:"mode" required:"true" enum:"time,occurrences,either"`
+	Interval   time.Duration `json:"interval,omitempty"`
+	Every      int           `json:"every,omitempty"`
+	MaxResends *int          `json:"maxResends,omitempty"`
+}
+
+// AlertStep is one firing alert; CorrTest adds the run labels.
+type AlertStep struct {
+	Name   string            `json:"name" required:"true"`
+	Labels map[string]string `json:"labels,omitempty"`
+}
+
+// Expect names what a wait-until or check step waits for: the alert (by
+// alertname, among the run's own) and, for tickets, the case comments.
+type Expect struct {
+	Alert string `json:"alert,omitempty"`
+	// Ticketed waits for History to show a ticket id on the alert.
+	Ticketed bool `json:"ticketed,omitempty"`
+	// Comments is the minimum number of case comments (resends) to see.
+	Comments int `json:"comments,omitempty"`
+	// Notifications is the minimum number of notification audit rows.
+	Notifications int `json:"notifications,omitempty"`
+}
+
+// Between measures to minus from, two events recorded by earlier steps
+// ("<step>.sent", "<step>.seen", "<step>.opened", "<step>.comment"), and
+// fails when the gap exceeds Max.
+type Between struct {
+	From string        `json:"from" required:"true"`
+	To   string        `json:"to" required:"true"`
+	Max  time.Duration `json:"max" required:"true"`
+}
+
+// APICall is a raw OSCAR request. Cleanup undoes an owned effect; a global
+// effect also declares Prior, the GET whose answer is saved first and put
+// back by Cleanup (with the saved body when Cleanup has none).
+type APICall struct {
+	Method  string         `json:"method" required:"true" enum:"GET,POST,PUT,PATCH,DELETE"`
+	Path    string         `json:"path" required:"true"`
+	Body    map[string]any `json:"body,omitempty"`
+	Prior   *Request       `json:"prior,omitempty"`
+	Cleanup *Request       `json:"cleanup,omitempty"`
+	// SecretOutputs are response field names redacted from every evidence sink.
+	SecretOutputs []string `json:"secretOutputs,omitempty"`
+	// CredentialProducing marks a response that may hold credentials; it
+	// must declare SecretOutputs (AC-6a).
+	CredentialProducing bool `json:"credentialProducing,omitempty"`
+}
+
+// Request is a cleanup or prior-value request of an api-call step.
+type Request struct {
+	Method string         `json:"method" required:"true" enum:"GET,POST,PUT,PATCH,DELETE"`
+	Path   string         `json:"path" required:"true"`
+	Body   map[string]any `json:"body,omitempty"`
+}
+
+// StepPlan is the steps of an evaluated scenario. StepOnly marks a scenario
+// without lanes, which the step executor runs alone (no worker, sink, SNOW).
+type StepPlan struct {
+	Setup    []Step `json:"setup,omitempty"`
+	Checks   []Step `json:"checks,omitempty"`
+	Teardown []Step `json:"teardown,omitempty"`
+	StepOnly bool   `json:"stepOnly,omitempty"`
 }
 
 // Lanes are the load and functional lanes that run concurrently between setup
@@ -94,6 +203,10 @@ type Pacing struct {
 // Scenario is the evaluated campaign scenario the engine runs.
 func (f File) Scenario() Scenario {
 	s := Scenario{ID: f.ID, Version: f.Version, Custom: f.Custom, Seed: f.Seed, Phases: f.Phases, Limits: f.Limits, Precheck: f.Precheck}
+	noLanes := f.Lanes == nil || *f.Lanes == (Lanes{})
+	if len(f.Setup)+len(f.Checks)+len(f.Teardown) > 0 {
+		s.Steps = &StepPlan{Setup: f.Setup, Checks: f.Checks, Teardown: f.Teardown, StepOnly: noLanes}
+	}
 	l := f.Lanes
 	if l == nil {
 		return s
@@ -320,6 +433,9 @@ func (f File) Validate() error {
 			if st.Type == "" {
 				bad(fmt.Sprintf("%s[%d].type", sec.name, i), "must not be empty")
 			}
+			for _, e := range st.Validate() {
+				bad(fmt.Sprintf("%s[%d]", sec.name, i), "%s", e)
+			}
 		}
 	}
 	if (f.Lanes == nil || *f.Lanes == Lanes{}) && steps == 0 {
@@ -407,6 +523,26 @@ func BuiltinFile(ref string) (Scenario, error) {
 	return f.Scenario(), nil
 }
 
+//go:embed functional/*.yaml
+var functionalFiles embed.FS
+
+// FunctionalFile loads a shipped functional (step) scenario "id@version",
+// with its classified effects for admission.
+func FunctionalFile(ref string) (Scenario, bool) {
+	raw, err := functionalFiles.ReadFile("functional/" + ref + ".yaml")
+	if err != nil {
+		return Scenario{}, false
+	}
+	f, err := DecodeFile(bytes.NewReader(raw))
+	if err != nil {
+		panic(fmt.Sprintf("shipped functional scenario %s: %v", ref, err)) // covered by tests
+	}
+	s := f.Scenario()
+	e := ClassifyEffects(f)
+	s.Effects = &e
+	return s, true
+}
+
 // BuiltinFileRefs lists the "id@version" of every shipped file.
 func BuiltinFileRefs() []string {
 	names, _ := fs.Glob(builtinFiles, "builtin/*.yaml")
@@ -434,4 +570,44 @@ func (f File) ResolvedDocuments() (map[string]corr.Scenario, error) {
 		}
 	}
 	return out, nil
+}
+
+// Validate checks a step's type-specific fields: each type needs its body,
+// and an api-call needs a cleanup call and an effect scope (AC-6), a prior
+// read for a global effect (OSC-494 AC-6), and secret outputs when it is
+// credential-producing (AC-6a).
+func (st Step) Validate() []string {
+	var errs []string
+	need := func(ok bool, msg string) {
+		if !ok {
+			errs = append(errs, msg)
+		}
+	}
+	switch st.Type {
+	case StepCreateRule:
+		need(st.Rule != nil, "create-rule needs rule")
+	case StepCreatePolicy:
+		need(st.Policy != nil, "create-policy needs policy")
+		if p := st.Policy; p != nil {
+			need(p.Mode == "occurrences" || p.Interval >= time.Second, "policy.interval must be at least 1s for mode "+p.Mode)
+		}
+	case StepSendAlert:
+		need(st.Alert != nil, "send-alert needs alert")
+	case StepWaitUntil, StepCheckAlert, StepCheckTicket, StepCheckNotification:
+		need(st.Expect != nil && st.Expect.Alert != "" || st.Between != nil, st.Type+" needs expect.alert or between")
+	case StepAPICall:
+		c := st.Call
+		need(c != nil, "api-call needs call")
+		need(st.Effect != "", "api-call needs an effect scope (owned or global)")
+		if c != nil {
+			need(c.Cleanup != nil, "api-call needs a cleanup call")
+			need(st.Effect != EffectGlobal || c.Prior != nil, "a global api-call needs prior, the read of the value it changes")
+			need(!c.CredentialProducing || len(c.SecretOutputs) > 0, "a credential-producing api-call needs secretOutputs")
+			need(strings.HasPrefix(c.Path, "/api/"), "call.path must start with /api/")
+		}
+	}
+	if st.When == "during" {
+		need(st.At >= 0, "at must not be negative")
+	}
+	return errs
 }

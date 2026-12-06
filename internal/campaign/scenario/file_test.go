@@ -213,11 +213,11 @@ func TestDecodeFileAcceptsAndRejects(t *testing.T) {
 	if s := f.Scenario(); s.Baseline.ResolveAfter != 30*time.Second || s.Phase("drain").End != 2*time.Minute {
 		t.Fatalf("decoded %+v", s)
 	}
-	stepsOnly := strings.Replace(minimalFile, minimalFile[strings.Index(minimalFile, "lanes:"):], "checks:\n  - {name: probe, type: api-call}\n", 1)
+	stepsOnly := strings.Replace(minimalFile, minimalFile[strings.Index(minimalFile, "lanes:"):], "checks:\n  - {name: probe, type: api-call, effect: owned, call: {method: POST, path: /api/v1/x, cleanup: {method: DELETE, path: /api/v1/x/1}}}\n", 1)
 	if _, err := DecodeFile(strings.NewReader(stepsOnly)); err != nil {
 		t.Fatalf("steps-only scenario: %v", err)
 	}
-	if _, err := DecodeFile(strings.NewReader(`{"apiVersion":"corrtest.oscar/v1alpha1","kind":"CampaignScenario","id":"j","version":"v1","phases":[{"name":"drain"}],"checks":[{"name":"a","type":"b"}]}`)); err != nil {
+	if _, err := DecodeFile(strings.NewReader(`{"apiVersion":"corrtest.oscar/v1alpha1","kind":"CampaignScenario","id":"j","version":"v1","phases":[{"name":"drain"}],"checks":[{"name":"a","type":"cleanup"}]}`)); err != nil {
 		t.Fatalf("JSON scenario: %v", err)
 	}
 	for _, c := range []struct{ name, old, new, want string }{
@@ -240,6 +240,12 @@ func TestDecodeFileAcceptsAndRejects(t *testing.T) {
 		{"second YAML document", "lanes:\n", "lanes:\n  baseline: {rate: 1}\n---\nid: other\n", "one YAML document"},
 		{"no drain", "name: drain", "name: tail", "phases: needs a drain phase"},
 		{"step without type", "lanes:\n", "setup:\n  - {name: s}\nlanes:\n", "setup[0].type: required"},
+		// OSC-492 AC-6 and AC-6a: api-call guards.
+		{"api-call without cleanup (AC-6)", "lanes:\n", "setup:\n  - {name: c, type: api-call, effect: owned, call: {method: POST, path: /api/v1/x}}\nlanes:\n", "api-call needs a cleanup call"},
+		{"api-call without effect (AC-6)", "lanes:\n", "setup:\n  - {name: c, type: api-call, call: {method: POST, path: /api/v1/x, cleanup: {method: DELETE, path: /api/v1/x}}}\nlanes:\n", "api-call needs an effect scope"},
+		{"credential-producing without secrets (AC-6a)", "lanes:\n", "setup:\n  - {name: c, type: api-call, effect: owned, call: {method: POST, path: /api/v1/keys, credentialProducing: true, cleanup: {method: DELETE, path: /api/v1/keys/1}}}\nlanes:\n", "needs secretOutputs"},
+		{"global api-call without prior", "lanes:\n", "setup:\n  - {name: c, type: api-call, effect: global, call: {method: PUT, path: /api/v1/settings/x, cleanup: {method: PUT, path: /api/v1/settings/x}}}\nlanes:\n", "needs prior"},
+		{"unknown step type", "lanes:\n", "setup:\n  - {name: c, type: shell}\nlanes:\n", "is not one of"},
 		{"neither lanes nor steps", minimalFile[strings.Index(minimalFile, "lanes:"):], "", "a scenario needs lanes or steps"},
 		{"empty lanes and no steps", minimalFile[strings.Index(minimalFile, "lanes:"):], "lanes: {}\n", "a scenario needs lanes or steps"},
 	} {
