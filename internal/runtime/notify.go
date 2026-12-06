@@ -87,7 +87,7 @@ func (r *Runtime) ExportRunHTML(ctx context.Context, runID, destination string) 
 		return err
 	}
 	if _, err := file.Write(page); err != nil {
-		file.Close()
+		_ = file.Close() // the write error is the one worth returning
 		return err
 	}
 	return file.Close()
