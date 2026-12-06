@@ -69,6 +69,18 @@ change nothing. Without a service, `run` executes standalone only when no
 target reservation or unfinished campaign is pending; otherwise it names the
 holder and refuses. `runs stop` always needs the service.
 
+Agents start long runs detached (OSC-495): `run <scenario> --target <id>
+--pipeline-mode <mode> --detach --client-request-id <id> --output json` starts
+the run in the service and prints `{"id":...,"status":...}`. Retrying with the
+same client request ID returns the existing run instead of starting a second
+one (the service keeps these IDs in memory, so not across a service restart).
+`runs watch <run-id> --output json` prints one JSON line per status change,
+reconnects after a dropped connection for up to 10 minutes, and exits 0 PASS,
+1 FAIL, 2 INCONCLUSIVE or SKIPPED, 3 ERROR, INTERRUPTED or watch failure, 4
+cleanup DIRTY or UNKNOWN (takes precedence). `runs show <run-id> --output json`
+reads the full result. A detached run is an ordinary service run, so the UI
+lists it with the same progress as one started there.
+
 Every campaign and correlation run holds a target reservation from admission
 until its cleanup is verified `CLEAN` (or `NOT_REQUIRED`). A campaign holds its
 target alone; correlation runs share a target with each other but not with a

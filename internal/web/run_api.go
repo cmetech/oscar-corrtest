@@ -6,6 +6,7 @@ import (
 	"mime"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/cmetech/oscar-corrtest/internal/domain"
 	appruntime "github.com/cmetech/oscar-corrtest/internal/runtime"
@@ -40,15 +41,31 @@ func registerRunAPI(mux *http.ServeMux, data DataSource) {
 			h(w, r)
 		})
 	}
+	// shortcut: request IDs live in memory, so a retry after a service restart
+	// starts a new run; persist them in the ledger if that case matters.
+	var startMu sync.Mutex
+	byRequest := map[string]string{}
 	post("/api/v1/runs", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Target       string `json:"target"`
 			PipelineMode string `json:"pipelineMode"`
 			Builtin      string `json:"builtin,omitempty"`
 			Scenario     string `json:"scenario,omitempty"` // a scenario document (YAML or JSON)
+			// ClientRequestID makes a retried start return the existing run (OSC-495).
+			ClientRequestID string `json:"clientRequestId,omitempty"`
 		}
 		if !decodeStrict(w, r, &body) {
 			return
+		}
+		if body.ClientRequestID != "" {
+			startMu.Lock()
+			defer startMu.Unlock()
+			if id, ok := byRequest[body.ClientRequestID]; ok {
+				if run, err := data.GetRun(r.Context(), id); err == nil {
+					apiData(w, http.StatusOK, run)
+					return
+				}
+			}
 		}
 		if body.Target == "" || (body.Builtin == "") == (body.Scenario == "") {
 			apiError(w, http.StatusBadRequest, "invalid_request", "target and exactly one of builtin or scenario are required")
@@ -72,6 +89,9 @@ func registerRunAPI(mux *http.ServeMux, data DataSource) {
 		case err != nil:
 			apiError(w, http.StatusUnprocessableEntity, "start_failed", err.Error())
 		default:
+			if body.ClientRequestID != "" {
+				byRequest[body.ClientRequestID] = run.ID
+			}
 			apiData(w, http.StatusAccepted, run)
 		}
 	})

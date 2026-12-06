@@ -327,6 +327,7 @@ var helpTopics = map[string]helpTopic{
 			{"show", "Show one run's status and verdict."},
 			{"delete", "Delete one cleanup-safe run and its local evidence."},
 			{"stop", "Ask the running CorrTest service to stop one run and clean up."},
+			{"watch", "Follow a service run to its end and exit with its verdict code."},
 		},
 		examples: []string{"oscar-corrtest runs list", "oscar-corrtest runs show <run-id>", "oscar-corrtest runs delete <run-id> --yes"},
 	},
@@ -355,6 +356,16 @@ var helpTopics = map[string]helpTopic{
 		options:     append(commonHelpOptions(), helpItem{"--output <format>", "Output format: human or json (default human)."}),
 		examples:    []string{"oscar-corrtest runs stop crt_0123456789"},
 		notes:       []string{"Needs the running service; without it the command changes nothing and exits 1."},
+	},
+	"runs watch": {
+		usage:       "oscar-corrtest runs watch <run-id> [options]",
+		description: "Follow a run owned by the CorrTest service, for example one started with 'run --detach'. Prints one line per status change and reconnects after a dropped connection.",
+		options:     append(commonHelpOptions(), helpItem{"--output <format>", "Output format: human or json lines (default human)."}),
+		examples:    []string{"oscar-corrtest runs watch crt_0123456789 --output json"},
+		notes: []string{
+			"Exit status: 0 PASS, 1 FAIL, 2 INCONCLUSIVE or SKIPPED, 3 ERROR, INTERRUPTED, unknown run or service lost for 10 minutes, 4 cleanup DIRTY or UNKNOWN (takes precedence).",
+			"Needs the running service; 'runs show <run-id> --output json' reads the full result.",
+		},
 	},
 	"runs delete": {
 		usage:       "oscar-corrtest runs delete <exact-run-id> --yes [options]",
@@ -486,6 +497,10 @@ func planOrRunHelp(name, description string) helpTopic {
 		notes: []string{"Use 'plan' before 'run' to inspect the proposed OSCAR mutations and maximum duration."},
 	}
 	if name == "run" {
+		topic.options = append(topic.options,
+			helpItem{"--detach", "Start the run in the running service, print its ID and exit 0; follow it with 'runs watch'."},
+			helpItem{"--client-request-id <id>", "With --detach: a retried start with the same ID returns the existing run."},
+		)
 		topic.notes = append(topic.notes, "Exit status: 0 PASS/SKIPPED, 1 FAIL, 2 INCONCLUSIVE, 3 execution error, 4 cleanup dirty/unknown.")
 	} else {
 		topic.notes = append(topic.notes, "Exit status 3 means a source, compilation, or execution-contract error.")
