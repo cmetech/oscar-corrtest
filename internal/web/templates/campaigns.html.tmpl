@@ -1,5 +1,5 @@
 {{define "campaigns"}}
-<section class="page-heading"><p class="eyebrow">Alerting day</p><h1>Campaigns</h1><p>Run pre-checks, then start a campaign. <a href="/campaigns/compare">Compare campaigns</a></p></section>
+<section class="page-heading"><p class="eyebrow">Alerting day</p><h1>Campaigns</h1><p>Run pre-checks, then start a campaign. <a href="/campaigns/compare">Compare campaigns</a> · <a href="/campaigns/builder">Build a scenario</a></p></section>
 {{if .Error}}<div class="notice notice--error" role="alert">{{.Error}}</div>{{end}}
 {{with .Campaign}}
 {{if .Favorites}}<section aria-label="Favorite scenarios"><h2>Favorites</h2><ul class="favorite-list">

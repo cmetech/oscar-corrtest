@@ -1,0 +1,42 @@
+{{define "campaign-builder"}}
+<section class="page-heading"><p class="eyebrow">Campaigns</p><h1>Scenario builder</h1>
+<p>Clone a shipped or saved scenario, edit its lanes and steps, save it as a new version, then start it. <a href="/campaigns">Back to campaigns</a></p></section>
+{{with .Campaign}}
+<div data-campaign-builder class="stack">
+  <form data-builder-clone class="inline-form">
+    {{$sel := .Selected}}<label>Clone from <input name="from" list="builder-refs" value="{{$sel}}" required placeholder="alerting-day@v1 or my-scenario@2" autocomplete="off"></label>
+    <datalist id="builder-refs">{{range .BuilderRefs}}<option value="{{.}}">{{end}}</datalist>
+    <button class="secondary-button" type="submit">Clone</button>
+  </form>
+  <div class="notice notice--error" role="alert" data-builder-error hidden></div>
+  <p role="status" data-builder-status></p>
+  <fieldset data-builder-form disabled>
+    <legend>Scenario</legend>
+    <label>Name (saved as a new version of this name) <input data-field="id" required autocomplete="off"></label>
+    <label>Version label <input data-field="version" required autocomplete="off"></label>
+    <fieldset><legend>Lanes</legend>
+      <ul data-builder-lanes></ul>
+      <label>Add lane <select data-builder-lane-add><option value="">Choose a lane</option>
+        {{range stringSlice "baseline" "correlation" "resend" "frontOffice" "standing" "breaker" "deadTarget" "fingerprint" "tasks" "report" "maintenance" "receivers" "nativeWorkload" "pacing"}}<option value="{{.}}">{{.}}</option>{{end}}
+      </select></label>
+    </fieldset>
+    {{range stringSlice "setup" "checks" "teardown"}}
+    <fieldset><legend>{{.}} steps</legend>
+      <div class="data-table-wrapper"><table><thead><tr><th>Name</th><th>Type</th><th>When</th><th>Timeout</th><th><span class="visually-hidden">Remove</span></th></tr></thead>
+      <tbody data-builder-steps="{{.}}"></tbody></table></div>
+      <button class="secondary-button" type="button" data-builder-step-add="{{.}}">Add {{.}} step</button>
+    </fieldset>
+    {{end}}
+  </fieldset>
+  <section aria-labelledby="builder-yaml-heading">
+    <h2 id="builder-yaml-heading">YAML</h2>
+    <label><input type="checkbox" data-builder-yaml-edit> Edit as YAML</label>
+    <textarea data-builder-yaml readonly rows="24" spellcheck="false" aria-label="Scenario YAML"></textarea>
+  </section>
+  <div class="inline-form">
+    <button class="primary-button" type="button" data-builder-save disabled>Save new version</button>
+    <button class="primary-button" type="button" data-builder-start disabled>Start saved version</button>
+  </div>
+</div>
+{{end}}
+{{end}}
