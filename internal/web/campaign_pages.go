@@ -48,6 +48,7 @@ type campaignPage struct {
 	Baseline                        *score.BaselineReport // saved scenario comparison; nil before the run finishes
 	Progress                        []progressRow         // live lanes and steps (OSC-496)
 	BuilderRefs                     []string              // shipped scenarios the builder can clone
+	Dashboard                       *runsDashboard        // runs dashboard (OSC-498)
 }
 
 func campaignTerminal(s domain.CampaignStatus) bool {
@@ -305,6 +306,14 @@ func registerCampaignPages(mux *http.ServeMux, info version.Info, data DataSourc
 			cp.Compare = res
 		}
 		view(w, r, "campaign-compare", cp, "", http.StatusOK)
+	})
+	mux.HandleFunc("GET /campaigns/dashboard", func(w http.ResponseWriter, r *http.Request) {
+		d, err := loadDashboard(r.Context(), ctl, data, dashFilterFrom(r))
+		if err != nil {
+			view(w, r, "campaign-dashboard", &campaignPage{}, err.Error(), http.StatusServiceUnavailable)
+			return
+		}
+		view(w, r, "campaign-dashboard", &campaignPage{Dashboard: &d}, "", http.StatusOK)
 	})
 	mux.HandleFunc("GET /campaigns/{id}", func(w http.ResponseWriter, r *http.Request) {
 		v, err := ctl.CampaignStatus(r.Context(), r.PathValue("id"))

@@ -239,6 +239,14 @@ func registerCampaignRoutes(mux *http.ServeMux, data DataSource, workerMode bool
 			}
 			apiData(w, http.StatusOK, out)
 		})
+		mux.HandleFunc("GET /api/v1/campaign/dashboard", func(w http.ResponseWriter, r *http.Request) {
+			d, err := loadDashboard(r.Context(), ctl, data, dashFilterFrom(r))
+			if err != nil {
+				apiError(w, http.StatusInternalServerError, "list_failed", err.Error())
+				return
+			}
+			apiData(w, http.StatusOK, d)
+		})
 		mux.HandleFunc("GET /api/v1/campaign/runs/{id}", func(w http.ResponseWriter, r *http.Request) {
 			view, err := ctl.CampaignStatus(r.Context(), r.PathValue("id"))
 			if errors.Is(err, appruntime.ErrCampaignNotFound) {

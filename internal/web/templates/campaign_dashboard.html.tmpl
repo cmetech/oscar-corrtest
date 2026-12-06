@@ -1,0 +1,39 @@
+{{define "campaign-dashboard"}}
+<section class="page-heading"><p class="eyebrow">Campaigns</p><h1>Runs dashboard</h1><p>Finished runs by release, scenario, feature area and failure reason.</p></section>
+{{if .Error}}<div class="notice notice--error" role="alert">{{.Error}}</div>{{end}}
+{{with .Campaign}}{{with .Dashboard}}
+<form method="get" action="/campaigns/dashboard" class="filter-bar">
+<label>Target<input name="target" value="{{.Filter.Target}}"></label>
+{{$tr := .Filter.Trigger}}<label>Trigger<select name="trigger"><option value="">Any</option><option value="cli"{{if eq $tr "cli"}} selected{{end}}>cli</option><option value="ui"{{if eq $tr "ui"}} selected{{end}}>ui</option><option value="api"{{if eq $tr "api"}} selected{{end}}>api</option></select></label>
+{{$rb := .Filter.RunBy}}<label>Run by<select name="run_by"><option value="">Any</option><option value="agent"{{if eq $rb "agent"}} selected{{end}}>agent</option><option value="human"{{if eq $rb "human"}} selected{{end}}>human</option></select></label>
+{{$rel := .Filter.Release}}{{$sc := .Filter.Scenario}}<label>Release<select name="release"><option value="">None</option>{{range .Releases}}<option value="{{.}}"{{if eq . $rel}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+<label>Scenario<select name="scenario"><option value="">None</option>{{range .Scenarios}}<option value="{{.}}"{{if eq . $sc}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+<label>Suite<input name="suite" value="{{.Filter.Suite}}"></label>
+<button class="primary-button" type="submit">Show</button></form>
+{{if .Filter.Release}}<section><h2>Release {{.Filter.Release}}</h2>
+{{if .Suites}}<div class="data-table-wrapper"><table><caption>Suites</caption><thead><tr><th>Suite run</th><th>Suite</th><th>Target</th><th>Verdict</th><th>Members</th></tr></thead><tbody>
+{{range .Suites}}<tr><td><code>{{.ID}}</code></td><td>{{.Suite}}</td><td>{{.Target}}</td><td><span class="status-pill" data-status="{{.Verdict}}">{{.Verdict}}</span></td><td>{{range .Members}}{{.Scenario}} {{.Verdict}}{{if .CampaignID}} (<a href="/campaigns/{{.CampaignID}}">{{.CampaignID}}</a>){{end}}; {{end}}</td></tr>{{end}}
+</tbody></table></div>{{end}}
+<div class="data-table-wrapper"><table><caption>Scenario results against baseline</caption><thead><tr><th>Run</th><th>Scenario</th><th>Target</th><th>Verdict</th><th>Baseline</th><th>Metric changes</th></tr></thead><tbody>
+{{range .Release}}<tr><td><a href="/campaigns/{{.ID}}">{{.ID}}</a></td><td>{{.Scenario}}</td><td>{{.Target}}</td><td><span class="status-pill" data-status="{{.Verdict}}">{{.Verdict}}</span></td>
+<td>{{with .Baseline}}{{if .NoBaseline}}no baseline{{else}}<a href="/campaigns/{{.BaselineID}}">{{.BaselineID}}</a>{{if .Regression}} · regression{{end}}{{end}}{{else}}no baseline{{end}}</td>
+<td>{{with .Baseline}}{{range .Deltas}}{{.Name}} {{.Value}} vs {{.Ref}}{{if .Missing}} missing{{else if .AbsTolerance}}{{else}} ({{printf "%.1f" .WorsePct}}% worse){{end}}{{if .Regressed}} regressed{{end}}; {{end}}{{end}}</td></tr>{{end}}
+</tbody></table></div></section>{{end}}
+{{if .Filter.Scenario}}<section><h2>Trend: {{.Filter.Scenario}}</h2>
+<div class="data-table-wrapper"><table><caption>Verdict, duration and tracked metrics over time</caption><thead><tr><th>Started</th><th>Run</th><th>Release</th><th>Verdict</th><th>Duration</th><th>Metrics</th></tr></thead><tbody>
+{{range .Trend}}<tr><td>{{.StartedAt.Format "2006-01-02 15:04"}}</td><td><a href="/campaigns/{{.ID}}">{{.ID}}</a></td><td>{{.Release}}</td><td><span class="status-pill" data-status="{{.Verdict}}">{{.Verdict}}</span></td><td>{{printf "%.0fs" .DurationSeconds}}</td><td>{{range $k, $v := .Metrics}}{{$k}} {{$v}}; {{end}}</td></tr>{{end}}
+</tbody></table></div></section>{{end}}
+{{if .Filter.Suite}}<section><h2>Trend: suite {{.Filter.Suite}}</h2>
+<div class="data-table-wrapper"><table><caption>Suite verdict and duration over time</caption><thead><tr><th>Started</th><th>Suite run</th><th>Release</th><th>Verdict</th><th>Duration</th></tr></thead><tbody>
+{{range .SuiteTrend}}<tr><td>{{.StartedAt.Format "2006-01-02 15:04"}}</td><td><code>{{.ID}}</code></td><td>{{.Release}}</td><td><span class="status-pill" data-status="{{.Verdict}}">{{.Verdict}}</span></td><td>{{printf "%.0fs" .DurationSeconds}}</td></tr>{{end}}
+</tbody></table></div></section>{{end}}
+<section><h2>Pass rate by feature area</h2>
+<div class="data-table-wrapper"><table><caption>From scenario tags</caption><thead><tr><th>Area</th><th>Runs</th><th>Passed</th><th>Pass rate</th></tr></thead><tbody>
+{{range .Areas}}<tr><td>{{.Area}}</td><td>{{.Runs}}</td><td>{{.Passed}}</td><td>{{.PassPct}}%</td></tr>{{else}}<tr><td colspan="4">No finished runs.</td></tr>{{end}}
+</tbody></table></div></section>
+<section><h2>Most-failing checks</h2>
+<div class="data-table-wrapper"><table><caption>Failure reasons from non-passing runs; numbers shown as #</caption><thead><tr><th>Check</th><th>Failures</th><th>Targets</th></tr></thead><tbody>
+{{range .Failures}}<tr><td>{{.Check}}</td><td>{{.Count}}</td><td>{{range $i, $t := .Targets}}{{if $i}}, {{end}}{{$t}}{{end}}</td></tr>{{else}}<tr><td colspan="3">No failures.</td></tr>{{end}}
+</tbody></table></div></section>
+{{end}}{{end}}
+{{end}}

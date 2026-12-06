@@ -43,6 +43,8 @@ type File struct {
 	Limits     Limits         `json:"limits,omitempty"`
 	Precheck   PrecheckLimits `json:"precheck,omitempty"`
 	Monitors   *monitor.Spec  `json:"monitors,omitempty"`
+	// Tags name the feature areas the runs dashboard groups pass rates by (OSC-498).
+	Tags []string `json:"tags,omitempty"`
 }
 
 // Step types (OSC-492, design D3). api-call is the guarded escape hatch: it
@@ -204,7 +206,7 @@ type Pacing struct {
 
 // Scenario is the evaluated campaign scenario the engine runs.
 func (f File) Scenario() Scenario {
-	s := Scenario{ID: f.ID, Version: f.Version, Custom: f.Custom, Seed: f.Seed, Phases: f.Phases, Limits: f.Limits, Precheck: f.Precheck, Monitors: f.Monitors}
+	s := Scenario{ID: f.ID, Version: f.Version, Custom: f.Custom, Seed: f.Seed, Phases: f.Phases, Limits: f.Limits, Precheck: f.Precheck, Monitors: f.Monitors, Tags: f.Tags}
 	noLanes := f.Lanes == nil || *f.Lanes == (Lanes{})
 	if len(f.Setup)+len(f.Checks)+len(f.Teardown) > 0 {
 		s.Steps = &StepPlan{Setup: f.Setup, Checks: f.Checks, Teardown: f.Teardown, StepOnly: noLanes}
