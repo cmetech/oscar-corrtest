@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cmetech/oscar-corrtest/internal/campaign/scenario"
@@ -531,4 +532,118 @@ func TestLaneCampaignRefusedWithoutLaneDeps(t *testing.T) {
 	if c.Verdict != domain.VerdictError || len(open) != 0 || len(h.fake.log) != 0 {
 		t.Fatalf("verdict %s open %d calls %v", c.Verdict, len(open), h.fake.log)
 	}
+}
+
+// noSteps is a StepOps for steps that never reach it (between-only checks
+// and cleanup with an empty step journal).
+type noSteps struct{}
+
+func (noSteps) CreateRule(context.Context, compiler.RulePlan) (string, error) { return "", nil }
+func (noSteps) FindRules(context.Context, string) ([]string, error)           { return nil, nil }
+func (noSteps) DeleteRule(context.Context, string) error                      { return nil }
+func (noSteps) Call(context.Context, string, string, any) (int, []byte, error) {
+	return 0, nil, fmt.Errorf("unexpected call")
+}
+func (noSteps) FindCase(context.Context, string) (oscar.TicketCase, bool, error) {
+	return oscar.TicketCase{}, false, nil
+}
+func (noSteps) Notifications(context.Context, string, time.Time, time.Time) (int, error) {
+	return 0, nil
+}
+func (noSteps) Secrets() []string { return nil }
+
+// TestMixedScenarioRunsStepsAroundLanes is AC-1 for a scenario with lanes
+// and steps: setup before traffic, the during check while the lanes run,
+// the after checks once they stop, teardown even after a failed check, all
+// before lane cleanup, and the failed check fails the run.
+func TestMixedScenarioRunsStepsAroundLanes(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.deps.Steps = noSteps{}
+		sec := time.Second
+		h.s.Steps = &scenario.StepPlan{
+			Setup: []scenario.Step{{Name: "pre", Type: scenario.StepCheckAlert}},
+			Checks: []scenario.Step{
+				{Name: "mid", Type: scenario.StepCheckAlert, When: "during", At: 40 * sec},
+				{Name: "missing", Type: scenario.StepCheckAlert, Timeout: 4 * sec, Expect: &scenario.Expect{Alert: "CT_Missing"}},
+				{Name: "post", Type: scenario.StepCheckAlert},
+			},
+			Teardown: []scenario.Step{{Name: "reset", Type: scenario.StepCleanup}},
+		}
+		if err := h.run(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		c := h.campaign()
+		if c.Status != domain.CampaignCompleted || c.Verdict != domain.VerdictFail || c.Cleanup != domain.CleanupClean {
+			t.Fatalf("status %s verdict %s cleanup %s", c.Status, c.Verdict, c.Cleanup)
+		}
+		evs, err := h.db.CampaignEventsAfter(context.Background(), h.id, 0, 100000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var t0, cleaning time.Time
+		order, at := []string{}, map[string]time.Time{}
+		for _, ev := range evs {
+			switch {
+			case ev.Type == "campaign.t0":
+				t0 = ev.OccurredAt
+			case ev.Type == stepEvent:
+				order = append(order, ev.Summary)
+				at[ev.Summary] = ev.OccurredAt
+			case ev.Type == "campaign.transition" && ev.Summary == "cleanup":
+				cleaning = ev.OccurredAt
+			}
+		}
+		want := "setup pre: passed|checks mid: passed|checks missing: failed|checks post: skipped|teardown reset: passed"
+		if got := strings.Join(order, "|"); got != want {
+			t.Fatalf("order\n got %s\nwant %s", got, want)
+		}
+		if t0.IsZero() || cleaning.IsZero() {
+			t.Fatalf("no T0 (%s) or cleanup transition (%s)", t0, cleaning)
+		}
+		if !at["setup pre: passed"].Before(t0) && !at["setup pre: passed"].Equal(t0) {
+			t.Fatal("setup ran after traffic started")
+		}
+		if mid := at["checks mid: passed"].Sub(t0); mid <= 0 || mid >= 120*sec {
+			t.Fatalf("during check at T+%s, want while the lanes run", mid)
+		}
+		if after := at["checks missing: failed"].Sub(t0); after < 120*sec {
+			t.Fatalf("after check at T+%s, before the lanes stopped", after)
+		}
+		if at["teardown reset: passed"].After(cleaning) {
+			t.Fatal("teardown ran after lane cleanup started")
+		}
+	})
+}
+
+// TestMixedScenarioSetupFailureSendsNoTraffic: a failed setup step fails the
+// run before any lane starts, and teardown still runs (AC-1).
+func TestMixedScenarioSetupFailureSendsNoTraffic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.deps.Steps = noSteps{}
+		h.s.Steps = &scenario.StepPlan{
+			Setup:    []scenario.Step{{Name: "missing", Type: scenario.StepCheckAlert, Timeout: 4 * time.Second, Expect: &scenario.Expect{Alert: "CT_Missing"}}},
+			Teardown: []scenario.Step{{Name: "reset", Type: scenario.StepCleanup}},
+		}
+		if err := h.run(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if c := h.campaign(); c.Status != domain.CampaignCompleted || c.Verdict != domain.VerdictFail {
+			t.Fatalf("status %s verdict %s", c.Status, c.Verdict)
+		}
+		evs, _ := h.db.CampaignEventsAfter(context.Background(), h.id, 0, 100000)
+		teardown := false
+		for _, ev := range evs {
+			if ev.Type == "campaign.t0" || ev.Type == dispatchEvent {
+				t.Fatalf("traffic started after a failed setup: %s", ev.Summary)
+			}
+			teardown = teardown || ev.Summary == "teardown reset: passed"
+		}
+		if !teardown {
+			t.Fatal("teardown did not run")
+		}
+	})
 }

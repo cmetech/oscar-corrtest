@@ -205,6 +205,12 @@ type run struct {
 	id           string
 	s            scenario.Scenario
 	opts         runtime.CampaignOptions
+	// steps runs a mixed scenario's steps; lanesStopped (set by
+	// executeWithSteps) runs the after checks and teardown once the lanes
+	// drain, and stepsFailed is its outcome.
+	steps        *stepRun
+	lanesStopped func()
+	stepsFailed  bool
 	t0           time.Time
 	laneID       string
 
@@ -313,14 +319,20 @@ func (e *Engine) notifyFinished(ctx context.Context, id string) {
 }
 
 func (e *Engine) runCampaign(ctx context.Context, id string, o runtime.CampaignOptions) error {
-	if o.Scenario.Steps != nil {
+	if o.Scenario.Steps != nil && o.Scenario.Steps.StepOnly {
 		return e.runSteps(ctx, id, o)
 	}
 	stable := context.WithoutCancel(ctx)
 	if e.d.laneUnavailable != nil {
-		return e.refuseLanes(stable, id)
+		return e.refuse(stable, id, "lane campaigns unavailable: "+e.d.laneUnavailable.Error())
 	}
 	r := &run{e: e, id: id, s: o.Scenario, opts: o, laneID: id + "-baseline", cohorts: map[string]*cohortMember{}, fo: map[string][]score.FOSample{}}
+	if o.Scenario.Steps != nil { // lanes and steps: the lane phases run inside the executor
+		if e.d.Steps == nil {
+			return e.refuse(stable, id, "step executor not wired")
+		}
+		r.steps = newStepRun(e, id, o)
+	}
 	sc, _ := json.Marshal(o.Scenario)
 	if err := e.d.Store.AppendCampaignEvent(stable, id, scenarioEvent, "info", "campaign scenario recorded", sc, r.now()); err != nil {
 		return err
@@ -359,6 +371,9 @@ func (e *Engine) runCampaign(ctx context.Context, id string, o runtime.CampaignO
 	}
 	if err := r.transition(stable, domain.CampaignRunning, "pre-checks passed"); err != nil {
 		return err
+	}
+	if r.steps != nil {
+		return r.executeWithSteps(ctx)
 	}
 	return r.execute(ctx)
 }

@@ -538,6 +538,7 @@ func (r *stepRun) restoreAll(ctx context.Context) (domain.CleanupStatus, []strin
 	if err != nil {
 		return domain.CleanupUnknown, []string{"open mutations: " + err.Error()}
 	}
+	open = slices.DeleteFunc(open, func(m domain.CampaignMutation) bool { return !isStepKind(m.Kind) })
 	if len(open) == 0 {
 		return domain.CleanupNotRequired, nil
 	}
@@ -675,8 +676,8 @@ func (e *Engine) SharesTargets() {}
 var _ runtime.TargetSharer = (*Engine)(nil)
 
 // runSteps runs a scenario with steps. A step-only scenario needs no
-// worker, sink, SNOW or lane prechecks (AC-2); one with lanes is refused
-// until the lane phases call the executor.
+// worker, sink, SNOW or lane prechecks (AC-2). Mixed scenarios run in
+// runCampaign through executeWithSteps.
 func (e *Engine) runSteps(ctx context.Context, id string, o runtime.CampaignOptions) error {
 	stable := context.WithoutCancel(ctx)
 	now := e.clock.Now().UTC()
@@ -690,8 +691,6 @@ func (e *Engine) runSteps(ctx context.Context, id string, o runtime.CampaignOpti
 	}
 	why := ""
 	switch {
-	case !o.Scenario.Steps.StepOnly:
-		why = "scenarios with both lanes and steps are not supported yet"
 	case e.d.Steps == nil:
 		why = "step executor not wired"
 	case o.PrecheckOnly:
@@ -753,11 +752,44 @@ func (e *Engine) finishSteps(ctx context.Context, id string, v domain.Verdict, w
 	return e.d.Store.CompleteCampaign(ctx, id, v, cleanup, false, card, card, e.clock.Now().UTC())
 }
 
-// refuseLanes completes a lane campaign the engine cannot run, before any
+// refuse completes a lane campaign the engine cannot run, before any
 // mutation, naming the missing collaborator.
-func (e *Engine) refuseLanes(ctx context.Context, id string) error {
-	why := "lane campaigns unavailable: " + e.d.laneUnavailable.Error()
+func (e *Engine) refuse(ctx context.Context, id, why string) error {
 	now := e.clock.Now().UTC()
 	_ = e.d.Store.RecordPrecheck(ctx, id, domain.PrecheckResult{Passed: false, Detail: mustJSON(map[string]string{"reason": why}), At: now})
 	return e.d.Store.CompleteCampaign(ctx, id, domain.VerdictError, domain.CleanupNotRequired, false, nil, mustJSON(map[string]string{"reason": why}), now)
+}
+
+// executeWithSteps runs a scenario with lanes and steps (AC-1): setup, then
+// the lane phases with the during checks; once the lanes drain, before lane
+// cleanup, the after checks and teardown. Teardown always runs; a failed
+// step fails the run.
+func (r *run) executeWithSteps(ctx context.Context) error {
+	stopped, stepsDone, laneErr := make(chan struct{}), make(chan bool, 1), make(chan error, 1)
+	r.lanesStopped = func() { close(stopped); r.stepsFailed = !<-stepsDone }
+	started := false
+	ok := r.steps.execute(ctx, func(ctx context.Context) error {
+		started = true
+		go func() { laneErr <- r.execute(ctx) }()
+		select {
+		case <-stopped: // the lanes drained; finishAfterDrain waits for the steps
+			return nil
+		case err := <-laneErr: // ended without cleanup (runtime closing)
+			laneErr <- err
+			return err
+		}
+	})
+	if !started { // setup failed or the run stopped: no traffic was sent
+		r.lanesStopped = nil
+		stable := context.WithoutCancel(ctx)
+		if ctx.Err() != nil {
+			return r.abort(ctx, "setup not finished")
+		}
+		if err := r.transition(stable, domain.CampaignDraining, "a setup step failed"); err != nil {
+			return err
+		}
+		return r.finishAfterDrain(stable, domain.VerdictFail, "a setup step failed")
+	}
+	stepsDone <- ok
+	return <-laneErr
 }

@@ -136,6 +136,12 @@ size and type, and a run stores at most 64 MiB of bodies. Headers are never
 captured. `campaign start --scenario resend-policy@v1` runs the shipped
 resend-policy test (global effect: disposable targets only).
 
+A scenario with both `lanes` and steps runs the lane prechecks first, then
+setup before any traffic, `when: during` checks at `at` after the lanes
+start, and the `after` checks and teardown once the lanes drain, before lane
+cleanup. A failed step fails the run; a failed setup step sends no traffic.
+It needs every lane collaborator as well.
+
 To clear a reservation that looks stale, never delete the row by hand. First
 check its owner (`runs show <id>` or `campaign status <id>`). If the owner is
 unfinished or its cleanup is `DIRTY` or `UNKNOWN`, the target may still carry

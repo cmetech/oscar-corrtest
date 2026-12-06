@@ -126,6 +126,12 @@ func (r *run) finishAfterDrain(ctx context.Context, forced domain.Verdict, why s
 			stop()
 		}
 	}
+	if r.lanesStopped != nil {
+		r.lanesStopped()
+		if r.stepsFailed && forced == "" {
+			forced, why = domain.VerdictFail, "a step failed"
+		}
+	}
 	var incidents []targetops.Incident
 	if !r.managedOnly() {
 		incidents = r.closeIncidents(ctx)
@@ -353,7 +359,13 @@ func (r *run) cleanup(ctx context.Context) domain.CleanupStatus {
 			r.addDirty("owned TL1 source closure unverified; reconcile original collector and receipts")
 		}
 	}
-	r.restoreKinds(ctx) // all kinds; the fingerprint policy resolves its alerts first
+	if r.s.Steps != nil { // step mutations first: the step executor owns their restore
+		_, dirty := newStepRun(r.e, r.id, r.opts).restoreAll(ctx)
+		for _, d := range dirty {
+			r.addDirty(d)
+		}
+	}
+	r.restoreKinds(ctx) // all lane kinds; the fingerprint policy resolves its alerts first
 	r.reresolveFingerprint(ctx)
 	r.cleanupReceivers(ctx) // before the History check: a native resolve also closes the row
 	if !r.managedOnly() {
@@ -386,7 +398,7 @@ func (r *run) restoreKinds(ctx context.Context, kinds ...string) {
 	}
 	for i := len(open) - 1; i >= 0; i-- {
 		m := open[i]
-		if len(kinds) > 0 && !containsFold(kinds, m.Kind) {
+		if isStepKind(m.Kind) || len(kinds) > 0 && !containsFold(kinds, m.Kind) {
 			continue
 		}
 		if err := r.restoreWithRetry(ctx, m); err != nil {
