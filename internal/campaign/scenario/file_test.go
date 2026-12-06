@@ -226,6 +226,12 @@ func TestDecodeFileAcceptsAndRejects(t *testing.T) {
 	} else if m := f.Scenario().Monitors; m == nil || m.Interval != 10*time.Second || m.Limits[0].Severity != "fail" {
 		t.Fatalf("monitors decoded %+v", m)
 	}
+	tagged := strings.Replace(minimalFile, "lanes:\n", "tags: [delivery, tickets]\nlanes:\n", 1)
+	if f, err := DecodeFile(strings.NewReader(tagged)); err != nil {
+		t.Fatalf("tags: %v", err)
+	} else if tags := f.Scenario().Tags; len(tags) != 2 || tags[1] != "tickets" {
+		t.Fatalf("tags decoded %v", tags)
+	}
 	for _, c := range []struct{ name, old, new, want string }{
 		{"unknown monitor severity", "lanes:\n", "monitors: {limits: [{metric: cpu_pct, max: 1, severity: page}]}\nlanes:\n", "severity"},
 		{"unknown monitor metric", "lanes:\n", "monitors: {limits: [{metric: disk, max: 1}]}\nlanes:\n", "metric"},

@@ -351,6 +351,8 @@ type Scenario struct {
 	Receivers *ReceiversSpec `json:"receivers,omitempty"`
 	// Monitors overrides the target's monitor defaults (OSC-484); nil keeps them.
 	Monitors *monitor.Spec `json:"monitors,omitempty"`
+	// Tags are the feature areas (OSC-498); nil leaves the hash unchanged.
+	Tags []string `json:"tags,omitempty"`
 }
 
 // TransportDedupWindow is OSCAR's JetStream duplicate window for ordinary alerts
