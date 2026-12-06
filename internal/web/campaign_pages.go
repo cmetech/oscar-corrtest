@@ -46,6 +46,8 @@ type campaignPage struct {
 	Terminal                        bool
 	Favorites                       []string              // starred scenario refs, shown first with a one-click pre-check
 	Baseline                        *score.BaselineReport // saved scenario comparison; nil before the run finishes
+	Progress                        []progressRow         // live lanes and steps (OSC-496)
+	BuilderRefs                     []string              // shipped scenarios the builder can clone
 }
 
 func campaignTerminal(s domain.CampaignStatus) bool {
@@ -273,6 +275,16 @@ func registerCampaignPages(mux *http.ServeMux, info version.Info, data DataSourc
 			http.Redirect(w, r, "/campaigns/"+url.PathEscape(c.ID), http.StatusSeeOther)
 		}
 	})
+	mux.HandleFunc("GET /campaigns/builder", func(w http.ResponseWriter, r *http.Request) {
+		view(w, r, "campaign-builder", &campaignPage{BuilderRefs: campaignscenario.BuiltinFileRefs(), Selected: r.URL.Query().Get("from")}, "", http.StatusOK)
+	})
+	mux.HandleFunc("GET /campaigns/{id}/report", func(w http.ResponseWriter, r *http.Request) {
+		if x, ok := data.(campaignExporter); ok {
+			writeCampaignReport(w, r, x, r.PathValue("id"))
+			return
+		}
+		http.NotFound(w, r)
+	})
 	mux.HandleFunc("GET /campaigns/compare", func(w http.ResponseWriter, r *http.Request) {
 		query := r.URL.Query()
 		req := comparisonRequest(query)
@@ -304,7 +316,7 @@ func registerCampaignPages(mux *http.ServeMux, info version.Info, data DataSourc
 			view(w, r, "campaign", &campaignPage{}, err.Error(), http.StatusServiceUnavailable)
 			return
 		}
-		cp := &campaignPage{Campaign: v.Campaign, Events: v.Events, Terminal: campaignTerminal(v.Campaign.Status)}
+		cp := &campaignPage{Campaign: v.Campaign, Events: v.Events, Terminal: campaignTerminal(v.Campaign.Status), Progress: campaignProgress(v.Events)}
 		if v.Options != nil {
 			cp.Provenance = v.Options.Provenance
 		}
@@ -352,7 +364,11 @@ func registerCampaignPages(mux *http.ServeMux, info version.Info, data DataSourc
 				if e.Sequence <= after {
 					continue
 				}
-				b, _ := json.Marshal(map[string]any{"sequence": e.Sequence, "type": e.Type, "level": e.Level, "summary": e.Summary, "occurredAt": e.OccurredAt.UTC().Format(time.RFC3339)})
+				msg := map[string]any{"sequence": e.Sequence, "type": e.Type, "level": e.Level, "summary": e.Summary, "occurredAt": e.OccurredAt.UTC().Format(time.RFC3339)}
+				if kind, name, status := progressKey(e); kind != "" {
+					msg["progress"] = progressRow{Kind: kind, Name: name, Status: status}
+				}
+				b, _ := json.Marshal(msg)
 				_, _ = fmt.Fprintf(w, "id: %d\nevent: campaign-event\ndata: %s\n\n", e.Sequence, b)
 				after = e.Sequence
 			}

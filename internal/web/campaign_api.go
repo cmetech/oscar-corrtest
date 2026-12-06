@@ -100,6 +100,7 @@ func registerCampaignRoutes(mux *http.ServeMux, data DataSource, workerMode bool
 					Provenance   *domain.CampaignProvenance `json:"provenance"`
 					SkipLanes    []string                   `json:"skipLanes"`
 					ReleaseLabel string                     `json:"releaseLabel"`
+					Trigger      string                     `json:"trigger"` // ui when the builder starts it (OSC-496)
 				}
 				if !decodeStrict(w, r, &body) {
 					return
@@ -129,6 +130,13 @@ func registerCampaignRoutes(mux *http.ServeMux, data DataSource, workerMode bool
 					apiError(w, http.StatusBadRequest, "invalid_skip_lane", err.Error())
 					return
 				}
+				if body.Trigger == "" {
+					body.Trigger = "cli"
+				}
+				if body.Trigger != "cli" && body.Trigger != "ui" {
+					apiError(w, http.StatusBadRequest, "invalid_request", "trigger must be cli or ui")
+					return
+				}
 				if body.RunBy == "" {
 					body.RunBy = "agent"
 				}
@@ -139,7 +147,7 @@ func registerCampaignRoutes(mux *http.ServeMux, data DataSource, workerMode bool
 				// Prechecks reuse StartCampaign with PrecheckOnly; the campaign engine (C10)
 				// runs the pre-check suite and completes without starting load.
 				c, err := ctl.StartCampaign(r.Context(), appruntime.CampaignOptions{
-					Scenario: s, Trigger: "cli", TriggerIdentity: identity, RunBy: body.RunBy,
+					Scenario: s, Trigger: body.Trigger, TriggerIdentity: identity, RunBy: body.RunBy,
 					Acknowledged: body.Acknowledged, PrecheckOnly: precheckOnly, Provenance: body.Provenance, SkipLanes: body.SkipLanes,
 					ScenarioVersion: version, ScenarioVersionHash: versionHash, ReleaseLabel: body.ReleaseLabel,
 				})
@@ -272,6 +280,7 @@ func registerCampaignRoutes(mux *http.ServeMux, data DataSource, workerMode bool
 			registerCampaignReleaseRoutes(mux, ctl, x, post)
 		}
 	}
+	registerBuilderRoutes(mux, data, post)
 	if wk, ok := data.(campaignWorker); ok && workerMode {
 		registerWorkerRoutes(mux, wk, post)
 	}

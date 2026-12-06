@@ -550,6 +550,16 @@ func FunctionalFile(ref string) (Scenario, bool) {
 	return s, true
 }
 
+// BuiltinSource is the shipped YAML of a built-in or functional scenario
+// "id@version", the starting point of a UI clone (OSC-496).
+func BuiltinSource(ref string) ([]byte, bool) {
+	if raw, err := builtinFiles.ReadFile("builtin/" + ref + ".yaml"); err == nil {
+		return raw, true
+	}
+	raw, err := functionalFiles.ReadFile("functional/" + ref + ".yaml")
+	return raw, err == nil
+}
+
 // BuiltinFileRefs lists the "id@version" of every shipped file.
 func BuiltinFileRefs() []string {
 	names, _ := fs.Glob(builtinFiles, "builtin/*.yaml")
