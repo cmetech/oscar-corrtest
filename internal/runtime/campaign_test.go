@@ -28,7 +28,9 @@ func newFakeEngine() *fakeEngine {
 }
 
 func (f *fakeEngine) Run(ctx context.Context, id string, o CampaignOptions) error {
+	f.mu.Lock() // shared-target tests run campaigns concurrently
 	f.gotOpts = o
+	f.mu.Unlock()
 	f.started <- id
 	select {
 	case <-f.release:

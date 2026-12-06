@@ -328,6 +328,9 @@ type Scenario struct {
 	Limits         Limits              `json:"limits"`
 	Precheck       PrecheckLimits      `json:"precheck"`
 	Seed           int64               `json:"seed"`
+	// Effects is the source file's classified execution path (OSC-494);
+	// admission only, outside the hash and the recorded scenario.
+	Effects *Effects `json:"-"`
 
 	// OfferedRate and OfferedSpikeRate are the total offered firing rate
 	// over every lane, and inside a burst, of a Paced scenario; zero means
@@ -905,6 +908,9 @@ func canon(v reflect.Value) any {
 		m := map[string]any{}
 		for i := 0; i < v.NumField(); i++ {
 			tag := strings.Split(v.Type().Field(i).Tag.Get("json"), ",")
+			if tag[0] == "-" {
+				continue
+			}
 			if len(tag) > 1 && tag[1] == "omitempty" && v.Field(i).IsZero() {
 				continue // a facet a scenario does not use leaves its hash unchanged
 			}

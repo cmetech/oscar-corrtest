@@ -56,10 +56,10 @@ func (d *Database) CreateTarget(ctx context.Context, target domain.Target) error
 	}
 	_, err := d.db.ExecContext(ctx, `INSERT INTO targets(
         id, display_name, base_url, api_profile, tls_insecure, ca_path,
-        credential_kind, credential_ref, created_at, updated_at, ordinary_webhook_json, ticket_backend_json
-    ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        credential_kind, credential_ref, created_at, updated_at, ordinary_webhook_json, ticket_backend_json, disposable
+    ) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		target.ID, target.DisplayName, target.BaseURL, target.APIProfile, target.TLS.Insecure,
-		ca, kind, ref, formatTime(target.CreatedAt), formatTime(target.UpdatedAt), receiver, ticketBackend)
+		ca, kind, ref, formatTime(target.CreatedAt), formatTime(target.UpdatedAt), receiver, ticketBackend, target.Disposable)
 	if err != nil {
 		return fmt.Errorf("create target: %w", err)
 	}
@@ -101,7 +101,7 @@ func (d *Database) ListTargets(ctx context.Context) ([]domain.Target, error) {
 }
 
 const targetSelect = `SELECT id, display_name, base_url, api_profile, tls_insecure,
-    ca_path, credential_kind, credential_ref, created_at, updated_at, ordinary_webhook_json, ticket_backend_json FROM targets`
+    ca_path, credential_kind, credential_ref, created_at, updated_at, ordinary_webhook_json, ticket_backend_json, disposable FROM targets`
 
 type rowScanner interface{ Scan(...any) error }
 
@@ -111,7 +111,7 @@ func scanTarget(row rowScanner) (domain.Target, error) {
 	var ca, kind, ref, receiver, ticketBackend sql.NullString
 	var created, updated string
 	err := row.Scan(&target.ID, &target.DisplayName, &target.BaseURL, &target.APIProfile, &insecure,
-		&ca, &kind, &ref, &created, &updated, &receiver, &ticketBackend)
+		&ca, &kind, &ref, &created, &updated, &receiver, &ticketBackend, &target.Disposable)
 	if err != nil {
 		return domain.Target{}, err
 	}

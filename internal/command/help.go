@@ -222,6 +222,7 @@ var helpTopics = map[string]helpTopic{
 			helpItem{"--credential-systemd <name>", "systemd credential containing the API key."},
 			helpItem{"--ca-file <path>", "Custom CA certificate file."},
 			helpItem{"--insecure", "Disable TLS certificate verification for this target."},
+			helpItem{"--disposable", "Mark the OSCAR disposable: runs may change its global settings (they restore them). Default: not disposable, global effects refused."},
 			helpItem{"--receiver-url <URL>", "Optional full corrtest_ordinary_v1 webhook profile endpoint."},
 			helpItem{"--receiver-validity-seconds <seconds>", "Explicit native firing horizon (60–3600); must cover scenario plus 90s."},
 			helpItem{"--receiver-credential-env <name>", "Separate receiver API-key environment reference."},

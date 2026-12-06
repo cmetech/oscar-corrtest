@@ -236,3 +236,63 @@ func TestCompletionReleasesReservationEagerly(t *testing.T) {
 		t.Fatalf("second admission on the released target: %v", err)
 	}
 }
+
+// TestTargetDisposableRoundTrips is OSC-494: the operator's disposable flag
+// persists; an existing target reads as not disposable.
+func TestTargetDisposableRoundTrips(t *testing.T) {
+	ctx, d := context.Background(), openCampaignDB(t)
+	now := time.Now().UTC()
+	for id, disposable := range map[string]bool{"t_lab": true, "t_prod": false} {
+		if err := d.CreateTarget(ctx, domain.Target{ID: id, DisplayName: id, BaseURL: "https://oscar.example", APIProfile: "public-v1",
+			Credential: domain.CredentialRef{Kind: domain.CredentialEnvironment, Reference: "K"}, Disposable: disposable, CreatedAt: now, UpdatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := d.GetTarget(ctx, id)
+		if err != nil || got.Disposable != disposable {
+			t.Fatalf("%s disposable=%v err=%v", id, got.Disposable, err)
+		}
+	}
+}
+
+// TestSharedReservations is OSC-494 AC-2/AC-3: step-only campaigns share a
+// target through one atomic ledger reservation each; a lane campaign takes it
+// alone and refuses (and is refused by) any other holder, naming it.
+func TestSharedReservations(t *testing.T) {
+	ctx, d := context.Background(), openCampaignDB(t)
+	now := time.Now()
+	c := func(id string) domain.Campaign {
+		return domain.Campaign{ID: id, ScenarioID: "s", ScenarioHash: "h", Trigger: "cli", RunBy: "agent", TriggerIdentity: "me",
+			Status: domain.CampaignPrecheck, StartedAt: now}
+	}
+	if err := d.CreateCampaignReservedShared(ctx, c("camp_s1"), "t1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.CreateCampaignReservedShared(ctx, c("camp_s2"), "t1"); err != nil {
+		t.Fatalf("second step-only run must share: %v", err)
+	}
+	err := d.CreateCampaignReserved(ctx, c("camp_lanes"), "t1")
+	if !errors.Is(err, ErrTargetReserved) || !strings.Contains(err.Error(), "camp_s1") {
+		t.Fatalf("lane run beside step-only runs: %v", err)
+	}
+	if _, err := d.GetCampaign(ctx, "camp_lanes"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("refused campaign left a row: %v", err)
+	}
+	if err := d.CreateCampaignReserved(ctx, c("camp_lanes"), "t2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.CreateCampaignReservedShared(ctx, c("camp_s3"), "t2"); !errors.Is(err, ErrTargetReserved) {
+		t.Fatalf("step-only run beside a lane run: %v", err)
+	}
+	// A shared owner completing CLEAN releases only its own row.
+	for _, s := range []domain.CampaignStatus{domain.CampaignRunning, domain.CampaignDraining, domain.CampaignCleaningUp} {
+		if err := d.TransitionCampaign(ctx, "camp_s1", s, now, "x"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := d.CompleteCampaign(ctx, "camp_s1", domain.VerdictPass, domain.CleanupClean, false, nil, nil, now); err != nil {
+		t.Fatal(err)
+	}
+	if held, _ := d.TargetReservations(ctx, "t1"); len(held) != 1 || held[0].OwnerID != "camp_s2" || held[0].Kind != ReservationShared {
+		t.Fatalf("after camp_s1 completed: %+v", held)
+	}
+}

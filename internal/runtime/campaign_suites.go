@@ -208,7 +208,7 @@ func (r *Runtime) runSuite(ctx context.Context, run domain.CampaignSuiteRun, sce
 func (r *Runtime) waitCampaign(ctx context.Context, id string) bool {
 	for {
 		r.activeMu.Lock()
-		busy := r.campaignActive.Load() && r.campaignID == id
+		_, busy := r.campaigns[id]
 		r.activeMu.Unlock()
 		if !busy {
 			return true

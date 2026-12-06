@@ -15,11 +15,13 @@ import (
 // ErrTargetReserved is returned when a reservation conflicts with a held one.
 var ErrTargetReserved = errors.New("target is reserved")
 
-// Reservation kinds: a campaign holds its target alone; correlation runs share
-// with each other but never with a campaign.
+// Reservation kinds: a campaign holds its target alone; correlation runs and
+// step-only campaigns (shared, OSC-494) share with each other but never with
+// an exclusive campaign.
 const (
 	ReservationCampaign = "campaign"
 	ReservationRun      = "run"
+	ReservationShared   = "shared"
 )
 
 // TargetReservation is one held reservation.
@@ -35,7 +37,7 @@ type TargetReservation struct {
 // Correlated EXISTS probes the owner's primary key: the ledger holds
 // millions of runs, and an IN subquery would scan them on every reservation.
 const pruneReservations = `DELETE FROM target_reservations WHERE
-    (kind='campaign' AND EXISTS (SELECT 1 FROM campaigns c WHERE c.id=target_reservations.owner_id AND c.status='COMPLETED' AND c.cleanup_status IN ('CLEAN','NOT_REQUIRED')))
+    (kind IN ('campaign','shared') AND EXISTS (SELECT 1 FROM campaigns c WHERE c.id=target_reservations.owner_id AND c.status='COMPLETED' AND c.cleanup_status IN ('CLEAN','NOT_REQUIRED')))
     OR (kind='run' AND (EXISTS (SELECT 1 FROM runs r WHERE r.id=target_reservations.owner_id AND r.status IN ('COMPLETED','INTERRUPTED') AND r.cleanup_status IN ('CLEAN','NOT_REQUIRED'))
         OR NOT EXISTS (SELECT 1 FROM runs r WHERE r.id=target_reservations.owner_id)))`
 
@@ -94,8 +96,20 @@ func (d *Database) AbandonQueuedRun(ctx context.Context, id string, at time.Time
 // CreateCampaignReserved creates a campaign and its exclusive target
 // reservation in one transaction: neither exists without the other.
 func (d *Database) CreateCampaignReserved(ctx context.Context, c domain.Campaign, targetID string) error {
+	return d.createCampaignReserved(ctx, c, targetID, ReservationCampaign)
+}
+
+// CreateCampaignReservedShared creates a step-only campaign whose declared
+// effects are all owned, with a reservation it shares with other shared
+// holders (OSC-494). The caller classifies effects before calling.
+func (d *Database) CreateCampaignReservedShared(ctx context.Context, c domain.Campaign, targetID string) error {
+	return d.createCampaignReserved(ctx, c, targetID, ReservationShared)
+}
+
+func (d *Database) createCampaignReserved(ctx context.Context, c domain.Campaign, targetID, kind string) error {
+	c.TargetID = targetID // AC-1: the campaign stores the target its reservation holds
 	return d.campaignTx(ctx, func(tx *sql.Tx) error {
-		if err := reserveTarget(ctx, tx, targetID, c.ID, ReservationCampaign, c.StartedAt); err != nil {
+		if err := reserveTarget(ctx, tx, targetID, c.ID, kind, c.StartedAt); err != nil {
 			return err
 		}
 		return createCampaign(ctx, tx, c)
@@ -103,7 +117,7 @@ func (d *Database) CreateCampaignReserved(ctx context.Context, c domain.Campaign
 }
 
 func reserveTarget(ctx context.Context, tx *sql.Tx, targetID, ownerID, kind string, at time.Time) error {
-	if kind != ReservationCampaign && kind != ReservationRun {
+	if kind != ReservationCampaign && kind != ReservationRun && kind != ReservationShared {
 		return fmt.Errorf("unknown reservation kind %q", kind)
 	}
 	if _, err := tx.ExecContext(ctx, pruneReservations); err != nil {
@@ -118,7 +132,7 @@ func reserveTarget(ctx context.Context, tx *sql.Tx, targetID, ownerID, kind stri
 			return fmt.Errorf("%w by %s %s until its cleanup is verified", ErrTargetReserved, h.Kind, h.OwnerID)
 		}
 	}
-	_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO target_reservations(target_id, owner_id, kind, created_at) VALUES(?, ?, ?, ?)`,
+	_, err = tx.ExecContext(ctx, `INSERT INTO target_reservations(target_id, owner_id, kind, created_at) VALUES(?, ?, ?, ?) ON CONFLICT(target_id, owner_id) DO NOTHING`,
 		targetID, ownerID, kind, formatTime(at))
 	return err
 }

@@ -76,6 +76,8 @@ func (r *Runtime) ResolveCampaignScenario(ctx context.Context, ref string) (camp
 		return b, v, nil
 	}
 	s.Custom = true
+	e := campaignscenario.ClassifyEffects(f) // admission reads it (OSC-494)
+	s.Effects = &e
 	return s, v, nil
 }
 

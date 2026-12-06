@@ -90,6 +90,12 @@ type CampaignRecordedOptions struct {
 	Provenance   *CampaignProvenance `json:"provenance,omitempty"`
 	// SkipLanes are lanes switched off for this run (--skip-lane, e.g. report).
 	SkipLanes []string `json:"skipLanes,omitempty"`
+	// Shared, NamePrefix and Labels record a step-only run admitted beside
+	// others on its target (OSC-494); Effects is its classified path.
+	Shared     bool              `json:"shared,omitempty"`
+	NamePrefix string            `json:"namePrefix,omitempty"`
+	Labels     map[string]string `json:"labels,omitempty"`
+	Effects    []string          `json:"effects,omitempty"`
 }
 
 type CampaignFilter struct {

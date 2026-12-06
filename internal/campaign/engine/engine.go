@@ -442,6 +442,9 @@ func (e *Engine) Cleanup(ctx context.Context, id string) (domain.CleanupStatus, 
 		return "", fmt.Errorf("campaign %s is %s; cleanup re-runs need COMPLETED", id, c.Status)
 	}
 	r := &run{e: e, id: id, laneID: id + "-baseline", cohorts: map[string]*cohortMember{}, fo: map[string][]score.FOSample{}}
+	if err := r.checkBinding(ctx); err != nil { // AC-1: clean up only the target it ran on
+		return "", err
+	}
 	if s, ok := r.recordedScenario(ctx); ok {
 		r.s = s
 	}
