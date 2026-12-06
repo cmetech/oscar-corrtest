@@ -93,6 +93,13 @@ start and released the same way. The transaction that records verified
 cleanup also deletes the reservation, so a finished `CLEAN` campaign or
 precheck leaves no row in `target_reservations`.
 
+`target add --disposable` marks an OSCAR that CorrTest may change globally
+and reset, such as `oscar-test.home.arpa`; without it a target is not
+disposable. The ledger also knows a third reservation kind, `shared`, for
+step-only campaigns that declare only owned effects: they share a target with
+each other, never with a lane campaign. Admission does not yet use the
+disposable flag or the shared kind (OSC-494 follow-up).
+
 To clear a reservation that looks stale, never delete the row by hand. First
 check its owner (`runs show <id>` or `campaign status <id>`). If the owner is
 unfinished or its cleanup is `DIRTY` or `UNKNOWN`, the target may still carry

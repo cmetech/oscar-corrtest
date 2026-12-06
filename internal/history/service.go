@@ -126,6 +126,7 @@ func (s *Service) CreateTarget(ctx context.Context, input domain.TargetInput) (d
 		APIProfile:      input.APIProfile,
 		TLS:             input.TLS,
 		Credential:      input.Credential,
+		Disposable:      input.Disposable,
 		CreatedAt:       now,
 		UpdatedAt:       now,
 	}

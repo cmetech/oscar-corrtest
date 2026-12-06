@@ -89,6 +89,7 @@ type TargetInput struct {
 	APIProfile      string                  `json:"apiProfile,omitempty"`
 	TLS             TLSPolicy               `json:"tls"`
 	Credential      CredentialRef           `json:"credential,omitempty"`
+	Disposable      bool                    `json:"disposable,omitempty"`
 }
 
 // Validate rejects target metadata that could embed credentials or weaken TLS ambiguously.
@@ -148,8 +149,10 @@ type Target struct {
 	APIProfile      string                  `json:"apiProfile"`
 	TLS             TLSPolicy               `json:"tls"`
 	Credential      CredentialRef           `json:"credential,omitempty"`
-	CreatedAt       time.Time               `json:"createdAt"`
-	UpdatedAt       time.Time               `json:"updatedAt"`
+	// Disposable marks an OSCAR CorrTest may change globally and reset (OSC-494).
+	Disposable bool      `json:"disposable"`
+	CreatedAt  time.Time `json:"createdAt"`
+	UpdatedAt  time.Time `json:"updatedAt"`
 }
 
 // NewTargetID returns an opaque target identifier using the run-ID entropy contract.

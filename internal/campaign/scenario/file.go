@@ -48,6 +48,10 @@ type File struct {
 type Step struct {
 	Name string `json:"name" required:"true"`
 	Type string `json:"type" required:"true"`
+	// Effect is the step's scope on the target (OSC-494): owned objects
+	// matched by the run's own labels, or a global setting. An api-call step
+	// without one counts as global.
+	Effect string `json:"effect,omitempty" enum:"owned,global"`
 }
 
 // Lanes are the load and functional lanes that run concurrently between setup

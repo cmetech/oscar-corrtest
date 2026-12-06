@@ -166,6 +166,7 @@ func (a *App) runTargetAdd(ctx context.Context, args []string) int {
 	credentialSystemd := flags.String("credential-systemd", "", "systemd credential reference")
 	caFile := flags.String("ca-file", "", "custom CA file")
 	insecure := flags.Bool("insecure", false, "disable TLS verification for this target")
+	disposable := flags.Bool("disposable", false, "CorrTest may change this OSCAR's global settings and reset it")
 	receiverURL := flags.String("receiver-url", "", "ordinary webhook full profile endpoint (optional)")
 	receiverEnv := flags.String("receiver-credential-env", "", "receiver environment credential reference")
 	receiverFile := flags.String("receiver-credential-file", "", "receiver mounted credential reference")
@@ -255,7 +256,7 @@ func (a *App) runTargetAdd(ctx context.Context, args []string) int {
 	target, err := runtime.CreateTarget(ctx, domain.TargetInput{
 		TicketBackend: ticketBackend,
 		DisplayName:   *name, BaseURL: *baseURL, APIProfile: *apiProfile, OrdinaryWebhook: receiver,
-		TLS: domain.TLSPolicy{Insecure: *insecure, CAPath: *caFile}, Credential: credential,
+		TLS: domain.TLSPolicy{Insecure: *insecure, CAPath: *caFile}, Credential: credential, Disposable: *disposable,
 	})
 	if err != nil {
 		fmt.Fprintf(a.stderr, "target add: %v\n", err)

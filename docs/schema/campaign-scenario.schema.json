@@ -606,6 +606,12 @@
     "step": {
       "additionalProperties": false,
       "properties": {
+        "effect": {
+          "enum": [
+            "owned",
+            "global"
+          ]
+        },
         "name": {
           "type": "string"
         },
