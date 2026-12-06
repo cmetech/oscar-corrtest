@@ -16,7 +16,7 @@ GOVULNCHECK_VERSION := v1.9.0
 
 .DEFAULT_GOAL := build
 
-.PHONY: tools fmt-check mod-check archive-mod-check vet security test test-race plan2-gate plan3-gate plan4-gate plan5-gate plan6-gate plan7-gate operator-experience-gate container-check release-contract-check package-content-check reproducible-check installer-posix-check release-script-check release-gate live-qualification build cross package checksums standalone-check ci-core ci clean
+.PHONY: tools fmt-check mod-check archive-mod-check vet security test test-others test-runtime test-race test-race-others test-race-runtime operator-experience-layout plan2-gate plan3-gate plan4-gate plan5-gate plan6-gate plan7-gate operator-experience-gate container-check release-contract-check package-content-check reproducible-check installer-posix-check release-script-check release-gate live-qualification build cross package checksums standalone-check ci-core ci clean
 
 tools:
 	mkdir -p "$(TOOLS_DIR)"
@@ -46,18 +46,29 @@ security:
 
 # Runtime includes real-time paced subprocess/SQLite fixtures. Run it separately
 # from competing package suites without relaxing timing assertions or coverage.
-test:
-	@set -eu; packages="$$(go list ./...)"; others=""; \
+# CI shards the other packages with SHARD_INDEX (1-based) of SHARD_TOTAL.
+SHARD_INDEX ?= 1
+SHARD_TOTAL ?= 1
+OTHER_PACKAGES = packages="$$(go list ./...)"; others=""; n=0; \
 	for package in $$packages; do \
-		case "$$package" in github.com/cmetech/oscar-corrtest/internal/runtime) ;; *) others="$$others $$package" ;; esac; \
-	done; test -n "$$others"; go test -count=1 $$others
+		case "$$package" in github.com/cmetech/oscar-corrtest/internal/runtime) continue ;; esac; \
+		if [ $$((n % $(SHARD_TOTAL) + 1)) -eq $(SHARD_INDEX) ]; then others="$$others $$package"; fi; n=$$((n + 1)); \
+	done; test -n "$$others"
+
+test: test-others test-runtime
+
+test-others:
+	@set -eu; $(OTHER_PACKAGES); go test -count=1 $$others
+
+test-runtime:
 	go test -count=1 ./internal/runtime
 
-test-race:
-	@set -eu; export CGO_ENABLED=1; packages="$$(go list ./...)"; others=""; \
-	for package in $$packages; do \
-		case "$$package" in github.com/cmetech/oscar-corrtest/internal/runtime) ;; *) others="$$others $$package" ;; esac; \
-	done; test -n "$$others"; go test -race -count=1 -timeout=30m $$others
+test-race: test-race-others test-race-runtime
+
+test-race-others:
+	@set -eu; export CGO_ENABLED=1; $(OTHER_PACKAGES); go test -race -count=1 -timeout=30m $$others
+
+test-race-runtime:
 	CGO_ENABLED=1 go test -race -count=1 -timeout=30m ./internal/runtime
 
 plan2-gate:
@@ -81,10 +92,12 @@ plan7-gate:
 	go test -count=1 ./internal/scenario ./internal/evidence ./internal/artifact ./internal/command ./internal/web
 	go test -count=1 ./internal/runtime
 
-operator-experience-gate:
-	@set -eu; for package in internal/platformpaths internal/envfile internal/service internal/applog internal/operations internal/scenario internal/runtime internal/web internal/command internal/integration scripts internal/docs; do test -d "$$package"; done
+operator-experience-gate: operator-experience-layout
 	go test -count=1 ./internal/platformpaths ./internal/envfile ./internal/service ./internal/applog ./internal/operations ./internal/scenario ./internal/web ./internal/command ./internal/integration ./scripts ./internal/docs
 	go test -count=1 ./internal/runtime
+
+operator-experience-layout:
+	@set -eu; for package in internal/platformpaths internal/envfile internal/service internal/applog internal/operations internal/scenario internal/runtime internal/web internal/command internal/integration scripts internal/docs; do test -d "$$package"; done
 
 container-check:
 	grep -q '^FROM scratch$$' Containerfile
@@ -146,7 +159,7 @@ ci-core:
 	$(MAKE) mod-check
 	$(MAKE) vet
 	$(MAKE) security
-	$(MAKE) plan2-gate
+	$(MAKE) operator-experience-layout
 	$(MAKE) test
 	$(MAKE) test-race
 	$(MAKE) build
@@ -158,8 +171,8 @@ ci:
 	$(MAKE) package
 	$(MAKE) checksums
 
+# Plan gates are subsets of make test; container-check runs the release contract.
 release-gate: ci
-	$(MAKE) plan3-gate plan4-gate plan5-gate plan6-gate plan7-gate operator-experience-gate
 	$(MAKE) container-check
 	$(MAKE) installer-posix-check release-script-check
 	$(MAKE) clean package checksums package-content-check

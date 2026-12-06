@@ -616,7 +616,7 @@ Makefile targets (`Makefile`):
 | `make cross`, `package`, `checksums` | 5 targets (linux/darwin amd64+arm64, windows amd64) → `dist/` + `SHA256SUMS` |
 | `make container-check` | asserts `FROM scratch` and no `:latest` tags |
 | `make reproducible-check`, `package-content-check`, `installer-posix-check`, `release-script-check`, `standalone-check` | release-contract scripts under `scripts/` |
-| `make release-gate` | `ci` + every plan gate + container + installer + reproducibility |
+| `make release-gate` | `ci` (covers every plan gate's packages) + container + installer + reproducibility |
 | `make live-qualification` | **the only target that contacts a real OSCAR** |
 
 `make live-qualification` (`scripts/live-qualification.sh`, `docs/live-qualification.md`)
