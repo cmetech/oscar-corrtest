@@ -231,7 +231,7 @@ func Evaluate(samples []Sample, lim Limits) Result {
 		}
 	}
 	missing := res.Gaps + res.NotAvailable
-	if len(samples) == 0 || missing == len(samples) {
+	if len(samples) == 0 || res.NotAvailable == len(samples) {
 		res.Verdict = VerdictNotAvailable
 		return res
 	}

@@ -96,7 +96,8 @@ func TestProbeWithoutSectionsIsNotAvailable(t *testing.T) {
 	if res.Verdict != VerdictNotAvailable {
 		t.Fatalf("%+v", res)
 	}
-	if res := Evaluate(samples(gap, gap), Effective(nil, nil)); res.Verdict != VerdictNotAvailable {
+	// a probe that fails every read is a broken monitor, not an older target (AC-5)
+	if res := Evaluate(samples(gap, gap), Effective(nil, nil)); res.Verdict != VerdictInconclusive {
 		t.Fatalf("unreachable probe: %+v", res)
 	}
 }
