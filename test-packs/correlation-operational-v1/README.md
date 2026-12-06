@@ -1,4 +1,38 @@
-# Ordinary initial-Flood test kit, v0.1.0
+# Ordinary initial-Flood test kit, v0.2.0
+
+## Standard OSCAR project pack (OSC-499)
+
+`pack/` is the kit as one ordinary OSCAR project pack, schema 9: the receiver Mapping and the Flood rule `corrtest-operational-v1-flood` in `conf/correlation-rules/`. Every rule name starts with `corrtest-` and is authored `enabled: false`. There is no CorrTest-specific installer.
+
+**Minimum OSCAR build:** 26.4.6 or later with pack schema 9 support and the `add_correlation_source_pack.sql` migration applied (`requires_oscar: ">=26.4.6,<27.0.0"`).
+
+Build with OSCAR's own project-pack builder (deterministic; prints the archive SHA256):
+
+```sh
+test-packs/build-kit.sh test-packs/correlation-operational-v1 ../oscar /tmp/kits
+```
+
+Install and load on the target (as `oscar`, from the OSCAR install directory). Only do this on a disposable target such as `oscar-test.home.arpa`, or with the target owner's go-ahead:
+
+```sh
+./oscar project install corrtest_operational-0.2.0.tar.gz --sha256 DIGEST
+./oscar pack load corrtest_operational
+```
+
+Before a run, CorrTest checks the pack load receipt: pack id, version, the content hash derived from the trusted archive, and every loaded artifact with its applied hash. It refuses a mismatch or a missing load. This only reads the target:
+
+```sh
+oscar-corrtest kit verify --archive /tmp/kits/corrtest_operational-0.2.0.tar.gz --sha256 DIGEST --target TARGET_ID
+```
+
+Run: a scenario that needs a live rule enables it as a declared step and disables it in cleanup (`PUT /api/v1/correlation_rules/{id}` with `{"enabled": ...}`). Leave the rules disabled otherwise.
+
+Teardown: with every kit rule disabled, unload each pack correlation rule through `POST /api/v1/correlation_rules/pack/unload` (CorrTest's `kitpack.UnloadRules` sends the receipt's load/item ids and a fresh preview live hash). `./oscar project remove corrtest_operational` alone keeps loaded rules. A failed disable or unload leaves the run DIRTY.
+
+## Legacy installer (v0.1.0)
+
+The rest of this README describes the earlier v0.1.0 kit (`project/`, `correlation/flood.yml`, `build_operational.py`, `install_operational.py`). It stays only until the pack above passes a live install, load, run and unload on `oscar-test`; then it is removed. Do not use it for new installs.
+
 
 This distribution contains a finite target-side installer and offline-validated artifacts. The installer has host-controlled transport tests; installation against a real target and the installed-rule CorrTest runner are not yet qualified. Build from the matching backend feature checkout with its installed Python dependencies:
 

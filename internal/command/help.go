@@ -32,6 +32,12 @@ var helpTopics = map[string]helpTopic{
 	"history-qualify run":        {usage: "oscar-corrtest history-qualify run --plan <plan.json> --directory <new-directory> --webhook-url <ordinary-url> --api-key-env <variable> --mysql-defaults-file <private-file> --expected-db-host <hostname> --confirm-isolated-target <id> --external-cleanup [--ca-file <pem>] [--settle-seconds 30]", description: "Record finite real ingress offers and bounded read-only database observations.", notes: []string{"Use a MySQL account restricted to required SELECT access. Never pass literal credentials on the command line.", "Retain the directory even after interruption; source expiry does not clear guarded History alarms."}},
 	"history-qualify observe":    {usage: "oscar-corrtest history-qualify observe --directory <directory> --mysql-defaults-file <private-file> --expected-db-host <hostname> --confirm-isolated-target <id>", description: "Recollect terminal responsibility after normal operator cleanup; never resend."},
 	"history-qualify report":     {usage: "oscar-corrtest history-qualify report --directory <directory> --output <new-evidence.zip>", description: "Export ledger, plan and semantic results using CorrTest hash-verified evidence packaging."},
+	"kit": {
+		usage:       "oscar-corrtest kit verify --archive <pack.tar.gz> --sha256 <digest> --target <id> [--output human|json]",
+		description: "Check the target pack load receipt against a trusted kit archive before a run.",
+		commands:    []helpItem{{"verify", "Read-only: pack id, version, content hash and every loaded artifact must match."}},
+	},
+	"kit verify": {usage: "oscar-corrtest kit verify --archive <pack.tar.gz> --sha256 <digest> --target <id> [--output human|json]", description: "Refuse on a mismatched or missing pack load."},
 	"test-pack": {
 		usage:       "oscar-corrtest test-pack <plan|run|observe-compact> [options]",
 		description: "Validate an original installed kit or run its fixed fifteen-input initial Flood audit scope.",
@@ -92,6 +98,7 @@ var helpTopics = map[string]helpTopic{
 			{"run", "Execute a correlation scenario against OSCAR."},
 			{"owned-existing-feed", "Plan or run a finite owned-lab Native/History identity check."},
 			{"test-pack", "Validate or run a verified installed initial Flood audit kit."},
+			{"kit", "Verify a test kit installed as a standard OSCAR project pack."},
 			{"history-qualify", "Qualify repeated clears and guarded History outcomes in an isolated lab."},
 			{"runs", "List, inspect, and delete preserved runs."},
 			{"cleanup", "Retry cleanup for a run."},

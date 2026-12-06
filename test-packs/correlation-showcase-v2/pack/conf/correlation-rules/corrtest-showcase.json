@@ -1,0 +1,215 @@
+[
+  {
+    "name": "corrtest-showcase-v2-flood",
+    "pattern": "flood",
+    "window_seconds": 60,
+    "group_by_labels": [
+      "qualification_run",
+      "site"
+    ],
+    "match_criteria": {
+      "match": {
+        "alertname": "CorrTestShowcaseV2_flood_signal"
+      },
+      "min_count": 5
+    },
+    "emit_spec": {
+      "alertname": "CorrTestShowcaseV2_flood_synthetic_parent",
+      "severity": "critical",
+      "labels": {
+        "qualification_pack": "corrtest_showcase_v2",
+        "qualification_run": "{group.qualification_run}",
+        "site": "{group.site}"
+      }
+    },
+    "priority": 100,
+    "max_synthetic_per_minute": 10,
+    "enabled": false,
+    "description": "Owned ordinary-pattern showcase; retained; no exact-source or recovery qualification."
+  },
+  {
+    "name": "corrtest-showcase-v2-co_occurrence",
+    "pattern": "co_occurrence",
+    "window_seconds": 60,
+    "group_by_labels": [
+      "qualification_run",
+      "site"
+    ],
+    "match_criteria": {
+      "required_matches": [
+        {
+          "alertname": "CorrTestShowcaseV2_co_occurrence_a"
+        },
+        {
+          "alertname": "CorrTestShowcaseV2_co_occurrence_b"
+        }
+      ],
+      "min_matches": 2
+    },
+    "emit_spec": {
+      "alertname": "CorrTestShowcaseV2_co_occurrence_synthetic_parent",
+      "severity": "critical",
+      "labels": {
+        "qualification_pack": "corrtest_showcase_v2",
+        "qualification_run": "{group.qualification_run}",
+        "site": "{group.site}"
+      }
+    },
+    "priority": 100,
+    "max_synthetic_per_minute": 10,
+    "enabled": false,
+    "description": "Owned ordinary-pattern showcase; retained; no exact-source or recovery qualification."
+  },
+  {
+    "name": "corrtest-showcase-v2-sequence",
+    "pattern": "sequence",
+    "window_seconds": 60,
+    "group_by_labels": [
+      "qualification_run",
+      "site"
+    ],
+    "match_criteria": {
+      "sequence": [
+        {
+          "alertname": "CorrTestShowcaseV2_sequence_a"
+        },
+        {
+          "alertname": "CorrTestShowcaseV2_sequence_b"
+        }
+      ]
+    },
+    "emit_spec": {
+      "alertname": "CorrTestShowcaseV2_sequence_synthetic_parent",
+      "severity": "critical",
+      "labels": {
+        "qualification_pack": "corrtest_showcase_v2",
+        "qualification_run": "{group.qualification_run}",
+        "site": "{group.site}"
+      }
+    },
+    "priority": 100,
+    "max_synthetic_per_minute": 10,
+    "enabled": false,
+    "description": "Owned ordinary-pattern showcase; retained; no exact-source or recovery qualification."
+  },
+  {
+    "name": "corrtest-showcase-v2-threshold",
+    "pattern": "threshold",
+    "window_seconds": 60,
+    "group_by_labels": [
+      "qualification_run",
+      "site"
+    ],
+    "match_criteria": {
+      "match": {
+        "alertname": "CorrTestShowcaseV2_threshold_signal"
+      },
+      "distinct_label": "device",
+      "min_distinct_count": 3
+    },
+    "emit_spec": {
+      "alertname": "CorrTestShowcaseV2_threshold_synthetic_parent",
+      "severity": "critical",
+      "labels": {
+        "qualification_pack": "corrtest_showcase_v2",
+        "qualification_run": "{group.qualification_run}",
+        "site": "{group.site}"
+      }
+    },
+    "priority": 100,
+    "max_synthetic_per_minute": 10,
+    "enabled": false,
+    "description": "Owned ordinary-pattern showcase; retained; no exact-source or recovery qualification."
+  },
+  {
+    "name": "corrtest-showcase-v2-cross_source",
+    "pattern": "cross_source",
+    "window_seconds": 60,
+    "group_by_labels": [
+      "qualification_run",
+      "site"
+    ],
+    "match_criteria": {
+      "required_sources": [
+        {
+          "source": "snmp",
+          "match": {
+            "alertname": "CorrTestShowcaseV2_cross_source_signal"
+          }
+        },
+        {
+          "source": "api",
+          "match": {
+            "alertname": "CorrTestShowcaseV2_cross_source_signal"
+          }
+        }
+      ]
+    },
+    "emit_spec": {
+      "alertname": "CorrTestShowcaseV2_cross_source_synthetic_parent",
+      "severity": "critical",
+      "labels": {
+        "qualification_pack": "corrtest_showcase_v2",
+        "qualification_run": "{group.qualification_run}",
+        "site": "{group.site}"
+      }
+    },
+    "priority": 100,
+    "max_synthetic_per_minute": 10,
+    "enabled": false,
+    "description": "Owned ordinary-pattern showcase; retained; no exact-source or recovery qualification."
+  },
+  {
+    "name": "corrtest-showcase-v2-persistence",
+    "pattern": "persistence",
+    "window_seconds": 60,
+    "group_by_labels": [
+      "qualification_run",
+      "site"
+    ],
+    "match_criteria": {
+      "match": {
+        "alertname": "CorrTestShowcaseV2_persistence_signal"
+      },
+      "unresolved_for_seconds": 30
+    },
+    "emit_spec": {
+      "alertname": "CorrTestShowcaseV2_persistence_synthetic_parent",
+      "severity": "critical",
+      "labels": {
+        "qualification_pack": "corrtest_showcase_v2",
+        "qualification_run": "{group.qualification_run}",
+        "site": "{group.site}"
+      }
+    },
+    "priority": 100,
+    "max_synthetic_per_minute": 10,
+    "enabled": false,
+    "description": "Owned ordinary-pattern showcase; retained; no exact-source or recovery qualification."
+  },
+  {
+    "name": "corrtest-showcase-v2-parent_child",
+    "pattern": "parent_child",
+    "window_seconds": 60,
+    "group_by_labels": [
+      "qualification_run",
+      "site"
+    ],
+    "match_criteria": {
+      "parent_match": {
+        "alertname": "CorrTestShowcaseV2_parent_child_parent"
+      },
+      "child_matches": [
+        {
+          "alertname": "CorrTestShowcaseV2_parent_child_child"
+        }
+      ],
+      "suppress_children_for_notifiers": [],
+      "tag_children_for_notifiers": []
+    },
+    "priority": 100,
+    "max_synthetic_per_minute": 10,
+    "enabled": false,
+    "description": "Owned ordinary-pattern showcase; retained; no exact-source or recovery qualification."
+  }
+]
