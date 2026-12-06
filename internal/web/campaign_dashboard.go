@@ -11,6 +11,7 @@ import (
 	campaignscenario "github.com/cmetech/oscar-corrtest/internal/campaign/scenario"
 	"github.com/cmetech/oscar-corrtest/internal/campaign/score"
 	"github.com/cmetech/oscar-corrtest/internal/domain"
+	appruntime "github.com/cmetech/oscar-corrtest/internal/runtime"
 )
 
 // Runs dashboard (OSC-498): release, scenario/suite trend, feature-area pass
@@ -35,14 +36,15 @@ type dashRun struct {
 }
 
 type dashSuiteRun struct {
-	ID              string                     `json:"id"`
-	Suite           string                     `json:"suite"`
-	Release         string                     `json:"release"`
-	Target          string                     `json:"target"`
-	Verdict         domain.Verdict             `json:"verdict"`
-	StartedAt       time.Time                  `json:"startedAt"`
-	DurationSeconds float64                    `json:"durationSeconds"`
-	Members         []domain.FrozenSuiteMember `json:"members"`
+	ID              string                      `json:"id"`
+	Suite           string                      `json:"suite"`
+	Release         string                      `json:"release"`
+	Target          string                      `json:"target"`
+	Verdict         domain.Verdict              `json:"verdict"`
+	StartedAt       time.Time                   `json:"startedAt"`
+	DurationSeconds float64                     `json:"durationSeconds"`
+	Members         []domain.FrozenSuiteMember  `json:"members"`
+	Comparison      *appruntime.SuiteComparison `json:"comparison,omitempty"`
 }
 
 type dashArea struct {
@@ -121,8 +123,36 @@ func toDashRun(c domain.Campaign) dashRun {
 }
 
 func toDashSuite(s domain.CampaignSuiteRun) dashSuiteRun {
-	return dashSuiteRun{ID: s.ID, Suite: s.Suite, Release: s.ReleaseLabel, Target: s.TargetID, Verdict: s.Verdict,
+	d := dashSuiteRun{ID: s.ID, Suite: s.Suite, Release: s.ReleaseLabel, Target: s.TargetID, Verdict: s.Verdict,
 		StartedAt: s.StartedAt, DurationSeconds: duration(s.StartedAt, s.EndedAt), Members: s.Members}
+	var cmp appruntime.SuiteComparison
+	if len(s.Comparison) > 0 && json.Unmarshal(s.Comparison, &cmp) == nil {
+		d.Comparison = &cmp
+	}
+	return d
+}
+
+// keepSuite applies the target filter, and trigger/run-by through the member
+// campaigns: a suite run records neither, so every launched member must match.
+func (f dashFilter) keepSuite(s domain.CampaignSuiteRun, byID map[string]domain.Campaign) bool {
+	if f.Target != "" && s.TargetID != f.Target {
+		return false
+	}
+	if f.Trigger == "" && f.RunBy == "" {
+		return true
+	}
+	seen := false
+	for _, m := range s.Members {
+		c, ok := byID[m.CampaignID]
+		if !ok {
+			continue
+		}
+		if !f.keep(c) {
+			return false
+		}
+		seen = true
+	}
+	return seen
 }
 
 // buildDashboard aggregates finished runs; tags resolves a run's feature areas.
@@ -166,8 +196,12 @@ func buildDashboard(cs []domain.Campaign, suites []domain.CampaignSuiteRun, f da
 			}
 		}
 	}
+	byID := make(map[string]domain.Campaign, len(cs))
+	for _, c := range cs {
+		byID[c.ID] = c
+	}
 	for _, s := range suites {
-		if f.Target != "" && s.TargetID != f.Target {
+		if !f.keepSuite(s, byID) {
 			continue
 		}
 		if f.Release != "" && s.ReleaseLabel == f.Release {

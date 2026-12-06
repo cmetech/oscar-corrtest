@@ -11,8 +11,10 @@
 <label>Suite<input name="suite" value="{{.Filter.Suite}}"></label>
 <button class="primary-button" type="submit">Show</button></form>
 {{if .Filter.Release}}<section><h2>Release {{.Filter.Release}}</h2>
-{{if .Suites}}<div class="data-table-wrapper"><table><caption>Suites</caption><thead><tr><th>Suite run</th><th>Suite</th><th>Target</th><th>Verdict</th><th>Members</th></tr></thead><tbody>
-{{range .Suites}}<tr><td><code>{{.ID}}</code></td><td>{{.Suite}}</td><td>{{.Target}}</td><td><span class="status-pill" data-status="{{.Verdict}}">{{.Verdict}}</span></td><td>{{range .Members}}{{.Scenario}} {{.Verdict}}{{if .CampaignID}} (<a href="/campaigns/{{.CampaignID}}">{{.CampaignID}}</a>){{end}}; {{end}}</td></tr>{{end}}
+{{if .Suites}}<div class="data-table-wrapper"><table><caption>Suites</caption><thead><tr><th>Suite run</th><th>Suite</th><th>Target</th><th>Verdict</th><th>Members</th><th>Baseline</th><th>Metric changes</th></tr></thead><tbody>
+{{range .Suites}}<tr><td><code>{{.ID}}</code></td><td>{{.Suite}}</td><td>{{.Target}}</td><td><span class="status-pill" data-status="{{.Verdict}}">{{.Verdict}}</span></td><td>{{range .Members}}{{.Scenario}} {{.Verdict}}{{if .CampaignID}} (<a href="/campaigns/{{.CampaignID}}">{{.CampaignID}}</a>){{end}}; {{end}}</td>
+<td>{{with .Comparison}}{{if .NoBaseline}}no baseline{{else}}<code>{{.PreviousSuiteRunID}}</code>{{if .Regression}} · suite regression{{end}}{{end}}{{else}}no baseline{{end}}</td>
+<td>{{with .Comparison}}{{range .Members}}{{$sc := .Scenario}}{{if .Regression}}{{$sc}} regressed ({{.PreviousVerdict}} to {{.Verdict}}); {{end}}{{range .Deltas}}{{$sc}} {{.Name}} {{.Value}} vs {{.Ref}}{{if .Missing}} missing{{else if .AbsTolerance}}{{else}} ({{printf "%.1f" .WorsePct}}% worse){{end}}{{if .Regressed}} regressed{{end}}; {{end}}{{end}}{{end}}</td></tr>{{end}}
 </tbody></table></div>{{end}}
 <div class="data-table-wrapper"><table><caption>Scenario results against baseline</caption><thead><tr><th>Run</th><th>Scenario</th><th>Target</th><th>Verdict</th><th>Baseline</th><th>Metric changes</th></tr></thead><tbody>
 {{range .Release}}<tr><td><a href="/campaigns/{{.ID}}">{{.ID}}</a></td><td>{{.Scenario}}</td><td>{{.Target}}</td><td><span class="status-pill" data-status="{{.Verdict}}">{{.Verdict}}</span></td>

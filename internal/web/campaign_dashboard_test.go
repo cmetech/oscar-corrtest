@@ -62,7 +62,8 @@ func seededDash() *dashData {
 		f.campaigns[c.ID] = c
 	}
 	f.suiteRuns = []domain.CampaignSuiteRun{{ID: "s1", Suite: "Release gate", ReleaseLabel: "26.4.7", TargetID: "oscar", Status: "COMPLETED", Verdict: domain.VerdictFail,
-		Members: []domain.FrozenSuiteMember{{Scenario: "tickets@v1", CampaignID: "r2", Verdict: domain.VerdictFail}}, StartedAt: t0, EndedAt: t0.Add(time.Hour)}}
+		Members: []domain.FrozenSuiteMember{{Scenario: "tickets@v1", CampaignID: "r2", Verdict: domain.VerdictFail}}, StartedAt: t0, EndedAt: t0.Add(time.Hour),
+		Comparison: json.RawMessage(`{"previousSuiteRunId":"s0","regression":true,"members":[{"scenario":"tickets@v1","campaignId":"r2","previousCampaignId":"r1","verdict":"FAIL","previousVerdict":"PASS","regression":true,"deltas":[{"name":"ticket_p95","unit":"s","value":3.5,"ref":2,"worsePct":75,"regressed":true}]}]}`)}}
 	return f
 }
 
@@ -105,8 +106,11 @@ func TestDashboardReleaseShowsBaselineDeltas(t *testing.T) {
 	if r2 == nil || r2.Baseline == nil || r2.Baseline.BaselineID != "r1" || !r2.Baseline.Deltas[0].Regressed {
 		t.Fatalf("r2 baseline: %+v", r2)
 	}
+	if c := d.Suites[0].Comparison; c == nil || c.PreviousSuiteRunID != "s0" || !c.Regression || !c.Members[0].Deltas[0].Regressed {
+		t.Fatalf("suite comparison: %+v", c)
+	}
 	body := getDash(t, h, "?release=26.4.7")
-	for _, want := range []string{"Release gate", "ticket_p95", "75.0%", "r1", "no baseline"} {
+	for _, want := range []string{"Release gate", "ticket_p95", "75.0%", "r1", "no baseline", "s0", "suite regression"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("release page lacks %q", want)
 		}
@@ -166,6 +170,15 @@ func TestDashboardFilters(t *testing.T) {
 	}
 	if d := dashAPI(t, h, "?run_by=agent&trigger=cli&release=26.4.7"); len(d.Release) != 1 || d.Release[0].ID != "r2" {
 		t.Fatalf("combined filters: %+v", d.Release)
+	}
+	if d := dashAPI(t, h, "?release=26.4.7&trigger=ui"); len(d.Suites) != 0 {
+		t.Fatalf("trigger filter on suites: %+v", d.Suites)
+	}
+	if d := dashAPI(t, h, "?release=26.4.7&trigger=cli&run_by=agent"); len(d.Suites) != 1 {
+		t.Fatalf("matching suite filter: %+v", d.Suites)
+	}
+	if d := dashAPI(t, h, "?suite=Release+gate&run_by=human"); len(d.SuiteTrend) != 0 {
+		t.Fatalf("run-by filter on suite trend: %+v", d.SuiteTrend)
 	}
 	if d := dashAPI(t, h, "?trigger=api"); len(d.Failures) != 0 || len(d.Areas) != 1 || d.Areas[0].Passed != 1 {
 		t.Fatalf("api trigger: %+v", d)
