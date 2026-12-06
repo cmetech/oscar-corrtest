@@ -176,6 +176,9 @@ func validateComparableRun(r IdentifiedScorecard, role domain.CampaignRole, base
 		return fmt.Errorf("%w: run %q lacks recorded build/configuration provenance for role %s", ErrIncompatibleComparison, r.RunID, role)
 	case card.ObserverConfig == "" || card.ObserverConfig != base.Scorecard.ObserverConfig:
 		return fmt.Errorf("%w: observer configuration differs or is missing", ErrIncompatibleComparison)
+	case card.Monitors != nil && base.Scorecard.Monitors != nil && card.Monitors.LimitsKey != base.Scorecard.Monitors.LimitsKey:
+		// a run recorded before monitors existed has no key and is not judged on it
+		return fmt.Errorf("%w: run %q has different effective monitor limits", ErrIncompatibleComparison, r.RunID)
 	case p.CorrTestBuild != base.Provenance.CorrTestBuild || p.WorkloadConfig != base.Provenance.WorkloadConfig:
 		return fmt.Errorf("%w: run %q must share the reference CorrTest build and workload configuration", ErrIncompatibleComparison, r.RunID)
 	}

@@ -220,7 +220,15 @@ func TestDecodeFileAcceptsAndRejects(t *testing.T) {
 	if _, err := DecodeFile(strings.NewReader(`{"apiVersion":"corrtest.oscar/v1alpha1","kind":"CampaignScenario","id":"j","version":"v1","phases":[{"name":"drain"}],"checks":[{"name":"a","type":"cleanup"}]}`)); err != nil {
 		t.Fatalf("JSON scenario: %v", err)
 	}
+	withMon := strings.Replace(minimalFile, "lanes:\n", "monitors: {interval: 10s, limits: [{metric: cpu_pct, max: 90, severity: fail, window: 2}]}\nlanes:\n", 1)
+	if f, err := DecodeFile(strings.NewReader(withMon)); err != nil {
+		t.Fatalf("monitors: %v", err)
+	} else if m := f.Scenario().Monitors; m == nil || m.Interval != 10*time.Second || m.Limits[0].Severity != "fail" {
+		t.Fatalf("monitors decoded %+v", m)
+	}
 	for _, c := range []struct{ name, old, new, want string }{
+		{"unknown monitor severity", "lanes:\n", "monitors: {limits: [{metric: cpu_pct, max: 1, severity: page}]}\nlanes:\n", "severity"},
+		{"unknown monitor metric", "lanes:\n", "monitors: {limits: [{metric: disk, max: 1}]}\nlanes:\n", "metric"},
 		{"unknown top-level field", "id: tiny", "id: tiny\ncolour: red", "colour: unknown field"},
 		{"unknown lane field", "poolSize: 10", "poolSize: 10, pool: 3", "lanes.baseline.pool: unknown field"},
 		{"unknown lane", "lanes:\n", "lanes:\n  chaos: {}\n", "lanes.chaos: unknown field"},

@@ -122,7 +122,7 @@ func NewFromConfig(ctx context.Context, cfg campaign.Config, host Host) (*Engine
 	if err != nil {
 		return nil, err
 	}
-	d := Deps{Steps: steps, ObserverDir: cfg.NativeObserverDir, ReportDir: reportDir, Store: db, Worker: wc, Target: oscarTarget{oc}, SNOW: snow, Sink: sink, Metrics: metrics, Probe: probe,
+	d := Deps{Steps: steps, ObserverDir: cfg.NativeObserverDir, ReportDir: reportDir, Store: db, Worker: wc, Target: oscarTarget{oc}, SNOW: snow, Sink: sink, Metrics: metrics, Probe: probe, MonitorDefaults: cfg.Monitors,
 		Correlate: host.ExecuteScenarioForCampaign, ExportRun: host.ExportRun, NotifyCampaign: host.NotifyCampaign, TargetID: target.ID, IngestURL: root, CampaignNotifier: notifier,
 		FrontOfficeURL: root, FrontOfficeHTTP: targetHTTP, FrontOfficeUsers: users, Fingerprint: targetops.FingerprintPolicies{C: oc}}
 	d.nativeSender, err = lane.NewAlertmanagerSender(root+ingestPath, target.TLS.CAPath, 10*time.Second)

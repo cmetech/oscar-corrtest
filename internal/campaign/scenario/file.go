@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/cmetech/oscar-corrtest/internal/campaign/monitor"
 	"io"
 	"io/fs"
 	"reflect"
@@ -41,6 +42,7 @@ type File struct {
 	Teardown   []Step         `json:"teardown,omitempty"`
 	Limits     Limits         `json:"limits,omitempty"`
 	Precheck   PrecheckLimits `json:"precheck,omitempty"`
+	Monitors   *monitor.Spec  `json:"monitors,omitempty"`
 }
 
 // Step types (OSC-492, design D3). api-call is the guarded escape hatch: it
@@ -202,7 +204,7 @@ type Pacing struct {
 
 // Scenario is the evaluated campaign scenario the engine runs.
 func (f File) Scenario() Scenario {
-	s := Scenario{ID: f.ID, Version: f.Version, Custom: f.Custom, Seed: f.Seed, Phases: f.Phases, Limits: f.Limits, Precheck: f.Precheck}
+	s := Scenario{ID: f.ID, Version: f.Version, Custom: f.Custom, Seed: f.Seed, Phases: f.Phases, Limits: f.Limits, Precheck: f.Precheck, Monitors: f.Monitors}
 	noLanes := f.Lanes == nil || *f.Lanes == (Lanes{})
 	if len(f.Setup)+len(f.Checks)+len(f.Teardown) > 0 {
 		s.Steps = &StepPlan{Setup: f.Setup, Checks: f.Checks, Teardown: f.Teardown, StepOnly: noLanes}
@@ -436,6 +438,11 @@ func (f File) Validate() error {
 			for _, e := range st.Validate() {
 				bad(fmt.Sprintf("%s[%d]", sec.name, i), "%s", e)
 			}
+		}
+	}
+	if f.Monitors != nil {
+		if err := f.Monitors.Validate(); err != nil {
+			errs = append(errs, err)
 		}
 	}
 	if (f.Lanes == nil || *f.Lanes == Lanes{}) && steps == 0 {

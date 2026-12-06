@@ -372,6 +372,38 @@
       },
       "type": "object"
     },
+    "limit": {
+      "additionalProperties": false,
+      "properties": {
+        "max": {
+          "type": "number"
+        },
+        "metric": {
+          "enum": [
+            "cpu_pct",
+            "memory_bytes",
+            "queue_depth"
+          ]
+        },
+        "service": {
+          "type": "string"
+        },
+        "severity": {
+          "enum": [
+            "fail",
+            "warn"
+          ]
+        },
+        "window": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "metric",
+        "max"
+      ],
+      "type": "object"
+    },
     "limits": {
       "additionalProperties": false,
       "properties": {
@@ -782,6 +814,22 @@
       ],
       "type": "object"
     },
+    "spec": {
+      "additionalProperties": false,
+      "properties": {
+        "interval": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "limits": {
+          "items": {
+            "$ref": "#/$defs/limit"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "standingSpec": {
       "additionalProperties": false,
       "properties": {
@@ -951,6 +999,9 @@
     },
     "limits": {
       "$ref": "#/$defs/limits"
+    },
+    "monitors": {
+      "$ref": "#/$defs/spec"
     },
     "phases": {
       "items": {
