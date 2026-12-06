@@ -14,3 +14,7 @@ CREATE TABLE target_reservations_new (
 INSERT INTO target_reservations_new SELECT target_id, owner_id, kind, created_at FROM target_reservations;
 DROP TABLE target_reservations;
 ALTER TABLE target_reservations_new RENAME TO target_reservations;
+
+-- AC-1: campaigns.target_id (added by 0017, OSC-497) stores the target a
+-- campaign was admitted on, so cleanup and recovery address it even if the
+-- service's default target changes.

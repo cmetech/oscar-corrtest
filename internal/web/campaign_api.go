@@ -151,6 +151,10 @@ func registerCampaignRoutes(mux *http.ServeMux, data DataSource, workerMode bool
 					apiError(w, http.StatusConflict, "campaign_active", err.Error())
 					return
 				}
+				if errors.Is(err, campaignscenario.ErrGlobalOnSharedTarget) {
+					apiError(w, http.StatusConflict, "target_not_disposable", err.Error())
+					return
+				}
 				if errors.Is(err, appruntime.ErrCampaignWorkload) {
 					apiError(w, http.StatusBadRequest, "invalid_workload", err.Error())
 					return

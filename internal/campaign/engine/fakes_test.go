@@ -1070,7 +1070,7 @@ func newHarness(t *testing.T) *harness {
 		},
 		Correlate: f.correlate, TargetID: "t1", IngestURL: f.srv.URL, FrontOfficeURL: f.srv.URL, FrontOfficeHTTP: f.client,
 		FrontOfficeUsers: []frontoffice.User{{Name: "fo-01", APIKey: "k1"}, {Name: "fo-02", APIKey: "k2"}}, ReportDir: t.TempDir()}
-	if err := db.CreateCampaign(ctx, domain.Campaign{ID: h.id, ScenarioID: s.ID, ScenarioHash: s.Hash(), Custom: true, Trigger: "cli",
+	if err := db.CreateCampaign(ctx, domain.Campaign{ID: h.id, ScenarioID: s.ID, ScenarioHash: s.Hash(), Custom: true, TargetID: "t1", Trigger: "cli",
 		RunBy: "agent", Status: domain.CampaignPrecheck, StartedAt: clock.Now()}); err != nil {
 		t.Fatal(err)
 	}

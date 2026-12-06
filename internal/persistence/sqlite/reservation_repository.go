@@ -107,6 +107,7 @@ func (d *Database) CreateCampaignReservedShared(ctx context.Context, c domain.Ca
 }
 
 func (d *Database) createCampaignReserved(ctx context.Context, c domain.Campaign, targetID, kind string) error {
+	c.TargetID = targetID // AC-1: the campaign stores the target its reservation holds
 	return d.campaignTx(ctx, func(tx *sql.Tx) error {
 		if err := reserveTarget(ctx, tx, targetID, c.ID, kind, c.StartedAt); err != nil {
 			return err

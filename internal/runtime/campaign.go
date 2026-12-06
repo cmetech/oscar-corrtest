@@ -62,6 +62,11 @@ type CampaignOptions struct {
 	// ReleaseLabel is the OSCAR release under test, YY.M.P[-rcN].
 	// shortcut: empty is accepted (no baseline) until OSCAR exposes its version (OSC-489) to fill it in.
 	ReleaseLabel string
+	// NamePrefix and Labels are set by admission for a shared step-only run:
+	// every object it creates carries the prefix, and its alerts and rules
+	// carry and match the labels (OSC-494 AC-2).
+	NamePrefix string
+	Labels     map[string]string
 }
 
 // CampaignView is a campaign plus its most recent events, for status endpoints.
@@ -74,33 +79,71 @@ type CampaignView struct {
 
 const campaignViewEvents = 50
 
-// gateCampaign marks the gate and records cancel under activeMu, so the gate
-// and the mutation-run registry are checked atomically against each other.
-func (r *Runtime) gateCampaign(id string, cancel context.CancelFunc) error {
+// gateCampaign records id and its cancel under activeMu, so the gate and the
+// mutation-run registry are checked atomically against each other. An
+// exclusive holder needs no other campaign active; a shared one needs no
+// exclusive one (OSC-494).
+func (r *Runtime) gateCampaign(id string, cancel context.CancelFunc, exclusive bool) error {
 	r.activeMu.Lock()
 	defer r.activeMu.Unlock()
 	if r.closing {
 		return fmt.Errorf("runtime is closing")
 	}
-	if r.campaignActive.Load() {
+	if r.campaignExclusive || (exclusive && len(r.campaigns) > 0) {
 		return ErrCampaignActive
 	}
 	if len(r.active) > 0 {
 		return fmt.Errorf("wait for the active run and its cleanup before starting a campaign")
 	}
+	if r.campaigns == nil {
+		r.campaigns = map[string]context.CancelFunc{}
+	}
+	r.campaigns[id] = cancel
+	r.campaignExclusive = exclusive
 	r.campaignActive.Store(true)
-	r.campaignID, r.campaignCancel = id, cancel
 	r.runWG.Add(1)
 	return nil
 }
 
-// releaseCampaign clears the gate and balances gateCampaign's runWG.Add.
-func (r *Runtime) releaseCampaign() {
+// releaseCampaign removes id from the gate and balances gateCampaign's runWG.Add.
+func (r *Runtime) releaseCampaign(id string) {
 	defer r.runWG.Done()
 	r.activeMu.Lock()
-	r.campaignActive.Store(false)
-	r.campaignID, r.campaignCancel = "", nil
+	delete(r.campaigns, id)
+	if len(r.campaigns) == 0 {
+		r.campaignExclusive = false
+		r.campaignActive.Store(false)
+	}
 	r.activeMu.Unlock()
+}
+
+// campaignNamePrefix is the per-run name prefix a shared campaign's owned
+// objects carry, and campaignLabels the labels its alerts and rules match on,
+// so runs sharing a target cannot touch each other's objects (OSC-494 AC-2).
+func campaignNamePrefix(id string) string { return "ct-" + strings.TrimPrefix(id, "camp_") + "-" }
+
+func campaignLabels(id string) map[string]string { return map[string]string{"corrtest_run": id} }
+
+// admitCampaign classifies the campaign's whole execution path and checks it
+// against the target before anything is written (AC-4, AC-5): global step
+// effects need a disposable target; lanes or any global effect take the
+// target alone; owned step-only runs share it.
+func (r *Runtime) admitCampaign(ctx context.Context, targetID string, s campaignscenario.Scenario) (campaignscenario.Effects, error) {
+	e := campaignscenario.ScenarioEffects(s)
+	disposable := false
+	if targetID != "" {
+		t, err := r.database.GetTarget(ctx, targetID)
+		switch {
+		case err == nil:
+			disposable = t.Disposable
+		case !errors.Is(err, storage.ErrNotFound):
+			return e, err
+		}
+	}
+	if err := e.Admit(disposable); err != nil {
+		return e, fmt.Errorf("%w: target %s", err, targetID)
+	}
+	return e, nil
 }
 
 // StartCampaign persists a PRECHECK campaign and runs the engine in the background.
@@ -128,8 +171,29 @@ func (r *Runtime) StartCampaign(ctx context.Context, o CampaignOptions) (domain.
 	}
 	c := domain.Campaign{
 		ID: "camp_" + hex.EncodeToString(raw[:]), ScenarioID: o.Scenario.ID, ScenarioHash: o.Scenario.Hash(), Custom: o.Scenario.Custom,
-		ScenarioVersion: o.ScenarioVersion, ScenarioVersionHash: o.ScenarioVersionHash, ReleaseLabel: o.ReleaseLabel, TargetID: r.campaignTargetID(),
+		ScenarioVersion: o.ScenarioVersion, ScenarioVersionHash: o.ScenarioVersionHash, ReleaseLabel: o.ReleaseLabel,
 		Trigger: o.Trigger, RunBy: o.RunBy, TriggerIdentity: o.TriggerIdentity, Status: domain.CampaignPrecheck, StartedAt: time.Now().UTC(),
+	}
+	targetID := r.campaignTargetID()
+	effects, err := r.admitCampaign(ctx, targetID, o.Scenario)
+	if err != nil {
+		return domain.Campaign{}, err
+	}
+	rec := domain.CampaignRecordedOptions{
+		Acknowledged: o.Acknowledged, PrecheckOnly: o.PrecheckOnly, RunBy: o.RunBy, Provenance: o.Provenance, SkipLanes: o.SkipLanes,
+		Effects: effects.Path,
+	}
+	if _, ok := r.campaignEngine.(TargetSharer); !ok && !effects.Exclusive {
+		// The engine runs prechecks and lane preparation for every scenario,
+		// so a step-only run cannot share until a step executor runs it.
+		effects.Exclusive = true
+		rec.Effects = append(rec.Effects, "engine: no step executor; runs exclusive (OSC-492)")
+	}
+	create := r.database.CreateCampaignReserved
+	if !effects.Exclusive {
+		create = r.database.CreateCampaignReservedShared
+		o.NamePrefix, o.Labels = campaignNamePrefix(c.ID), campaignLabels(c.ID)
+		rec.Shared, rec.NamePrefix, rec.Labels = true, o.NamePrefix, o.Labels
 	}
 	execCtx, cancel := context.WithCancel(r.rootCtx)
 	// A synchronous Execute* run holds runMu; refuse rather than queue behind it.
@@ -138,29 +202,28 @@ func (r *Runtime) StartCampaign(ctx context.Context, o CampaignOptions) (domain.
 		return domain.Campaign{}, errors.New("a synchronous run is active")
 	}
 	r.runMu.Unlock()
-	if err := r.gateCampaign(c.ID, cancel); err != nil {
+	if err := r.gateCampaign(c.ID, cancel, effects.Exclusive); err != nil {
 		cancel()
 		return domain.Campaign{}, err
 	}
-	if err := r.database.CreateCampaignReserved(ctx, c, r.campaignTargetID()); err != nil {
+	if err := create(ctx, c, targetID); err != nil {
 		cancel()
-		r.releaseCampaign()
+		r.releaseCampaign(c.ID)
 		if errors.Is(err, storage.ErrTargetReserved) {
 			return domain.Campaign{}, fmt.Errorf("%w: %w", ErrCampaignActive, err)
 		}
 		return domain.Campaign{}, err
 	}
-	detail, _ := json.Marshal(domain.CampaignRecordedOptions{
-		Acknowledged: o.Acknowledged, PrecheckOnly: o.PrecheckOnly, RunBy: o.RunBy, Provenance: o.Provenance, SkipLanes: o.SkipLanes,
-	})
+	c.TargetID = targetID
+	detail, _ := json.Marshal(rec)
 	if err := r.database.AppendCampaignEvent(ctx, c.ID, domain.CampaignOptionsEvent, "info", "campaign options recorded", detail, c.StartedAt); err != nil {
 		_ = r.database.TransitionCampaign(context.WithoutCancel(ctx), c.ID, domain.CampaignInterrupted, time.Now().UTC(), "options audit failed")
 		cancel()
-		r.releaseCampaign()
+		r.releaseCampaign(c.ID)
 		return domain.Campaign{}, fmt.Errorf("record campaign options: %w", err)
 	}
 	go func() {
-		defer r.releaseCampaign()
+		defer r.releaseCampaign(c.ID)
 		defer cancel()
 		stable := context.WithoutCancel(execCtx)
 		if err := r.campaignEngine.Run(execCtx, c.ID, o); err != nil {
@@ -207,7 +270,7 @@ func validateCampaignProvenance(o *CampaignOptions) error {
 // returned after the cancel. The engine must drain and clean up on a detached context.
 func (r *Runtime) StopCampaign(ctx context.Context, id string) error {
 	r.activeMu.Lock()
-	cancel, ok := r.campaignCancel, r.campaignActive.Load() && r.campaignID == id
+	cancel, ok := r.campaigns[id]
 	r.activeMu.Unlock()
 	if !ok {
 		return ErrCampaignNotActive
@@ -300,13 +363,14 @@ func (r *Runtime) recoverCampaigns(ctx context.Context) error {
 		}
 	}
 	recoverCtx, cancel := context.WithCancel(r.rootCtx)
-	if err := r.gateCampaign(pending[0].ID, cancel); err != nil {
+	holder := pending[0].ID
+	if err := r.gateCampaign(holder, cancel, true); err != nil {
 		cancel()
 		return err
 	}
 	go func() {
 		defer cancel()
-		defer r.releaseCampaign()
+		defer r.releaseCampaign(holder)
 		// A recovery that could not prove the worker lane stopped keeps its
 		// target reserved and is retried until it can (AC-4a).
 		for {
@@ -339,6 +403,13 @@ func (r *Runtime) recoverCampaigns(ctx context.Context) error {
 // CampaignTargeter is implemented by an engine bound to one target.
 type CampaignTargeter interface {
 	CampaignTargetID() string
+}
+
+// TargetSharer is implemented by an engine that runs step-only scenarios
+// without lane preparation, so owned step-only runs may share its target
+// (OSC-494). The lane engine does not; the step executor (OSC-492) will.
+type TargetSharer interface {
+	SharesTargets()
 }
 
 // campaignTargetID is the target a campaign reserves: the engine's.
@@ -413,10 +484,10 @@ func (r *Runtime) CleanupCampaign(ctx context.Context, id string) (domain.Cleanu
 	}
 	cctx, cancel := context.WithCancel(r.rootCtx)
 	defer cancel()
-	if err := r.gateCampaign(id, cancel); err != nil {
+	if err := r.gateCampaign(id, cancel, true); err != nil {
 		return "", err
 	}
-	defer r.releaseCampaign()
+	defer r.releaseCampaign(id)
 	if _, err := r.database.GetCampaign(ctx, id); errors.Is(err, storage.ErrNotFound) {
 		return "", ErrCampaignNotFound
 	}

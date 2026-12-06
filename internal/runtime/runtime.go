@@ -99,11 +99,14 @@ type Runtime struct {
 	campaignEngine CampaignEngine
 	worker         *worker.Manager // non-nil only in campaign worker mode
 	campaignActive atomic.Bool
-	campaignID     string // guarded by activeMu
-	campaignCancel context.CancelFunc
-	recoveryRetry  time.Duration      // between unconfirmed campaign recoveries
-	suiteCancel    context.CancelFunc // running suite, guarded by activeMu
-	suitePoll      time.Duration      // how often a suite checks its member campaign
+	// campaigns maps each active campaign (or recovery/cleanup holder) to its
+	// cancel; campaignExclusive marks a holder that takes the target alone.
+	// Shared step-only campaigns run side by side (OSC-494). Guarded by activeMu.
+	campaigns         map[string]context.CancelFunc
+	campaignExclusive bool
+	recoveryRetry     time.Duration      // between unconfirmed campaign recoveries
+	suiteCancel       context.CancelFunc // running suite, guarded by activeMu
+	suitePoll         time.Duration      // how often a suite checks its member campaign
 }
 
 // Options supplies process-scoped application dependencies.
@@ -615,8 +618,8 @@ func (r *Runtime) Close() error {
 		for _, cancel := range r.active {
 			cancel()
 		}
-		if r.campaignCancel != nil {
-			r.campaignCancel()
+		for _, cancel := range r.campaigns {
+			cancel()
 		}
 		if r.suiteCancel != nil {
 			r.suiteCancel()

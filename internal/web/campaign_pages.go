@@ -176,7 +176,7 @@ func registerCampaignPages(mux *http.ServeMux, info version.Info, data DataSourc
 			list(w, r, r.PostFormValue("precheck"), err.Error(), http.StatusUnprocessableEntity)
 			return c, false
 		}
-		if errors.Is(err, appruntime.ErrCampaignActive) || errors.Is(err, appruntime.ErrCampaignWorkload) {
+		if errors.Is(err, appruntime.ErrCampaignActive) || errors.Is(err, appruntime.ErrCampaignWorkload) || errors.Is(err, campaignscenario.ErrGlobalOnSharedTarget) {
 			list(w, r, r.PostFormValue("precheck"), err.Error(), http.StatusConflict)
 			return c, false
 		}

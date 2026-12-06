@@ -97,8 +97,20 @@ precheck leaves no row in `target_reservations`.
 and reset, such as `oscar-test.home.arpa`; without it a target is not
 disposable. The ledger also knows a third reservation kind, `shared`, for
 step-only campaigns that declare only owned effects: they share a target with
-each other, never with a lane campaign. Admission does not yet use the
-disposable flag or the shared kind (OSC-494 follow-up).
+each other, never with a lane campaign.
+
+Admission classifies the whole execution path before writing anything:
+prechecks read only; lane preparation (notifier isolation) takes the target
+alone but is admitted on any target, because teardown restores it from the
+journal; a step marked `effect: global`, or an `api-call` step with no
+`effect`, takes the target alone and is refused with
+`target_not_disposable` unless the target is disposable; recovery restores
+journaled mutations whatever the flag says. A step-only campaign whose steps
+are all `owned` runs beside others on the same target, with its own name
+prefix (`ct-<id>-`) and label (`corrtest_run=<campaign id>`), recorded in its
+options event. Each campaign stores the target it was admitted on; recovery
+and `campaign cleanup` refuse to touch a campaign from a service now
+configured for another target, and its reservation stays held.
 
 To clear a reservation that looks stale, never delete the row by hand. First
 check its owner (`runs show <id>` or `campaign status <id>`). If the owner is

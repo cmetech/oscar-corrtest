@@ -65,7 +65,7 @@ func (r *run) checkBinding(ctx context.Context) error {
 		return err
 	}
 	if !ok {
-		return nil // recorded before OSC-493: the configured target is the only one known
+		return r.checkStoredTarget(ctx)
 	}
 	var b targetBinding
 	if err := json.Unmarshal(ev.Detail, &b); err != nil {
@@ -73,6 +73,20 @@ func (r *run) checkBinding(ctx context.Context) error {
 	}
 	if b.TargetID != r.e.d.TargetID || b.IngestURL != r.e.d.IngestURL {
 		return fmt.Errorf("campaign was started against target %q (%s); this service is configured for %q (%s)", b.TargetID, b.IngestURL, r.e.d.TargetID, r.e.d.IngestURL)
+	}
+	return nil
+}
+
+// checkStoredTarget refuses a campaign admitted on another target (AC-1),
+// for a campaign that never reached its binding record. A campaign recorded
+// before OSC-494 stores none: the configured target is the only one known.
+func (r *run) checkStoredTarget(ctx context.Context) error {
+	c, err := r.store().GetCampaign(ctx, r.id)
+	if err != nil {
+		return err
+	}
+	if c.TargetID != "" && c.TargetID != r.e.d.TargetID {
+		return fmt.Errorf("campaign was admitted on target %q; this service is configured for %q", c.TargetID, r.e.d.TargetID)
 	}
 	return nil
 }

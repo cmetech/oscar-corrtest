@@ -172,6 +172,19 @@ func TestRecoveryRefusesAnotherTarget(t *testing.T) {
 	})
 }
 
+// TestRecoveryUsesStoredTarget is OSC-494 AC-1: a campaign interrupted before
+// its binding record keeps its stored target; a service whose default target
+// changed since neither recovers nor cleans it up, and the reservation holds.
+func TestRecoveryUsesStoredTarget(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		seedInterrupted(t, h, nil)
+		h.deps.TargetID = "t2"
+		assertHeld(t, h, New(h.deps, h.clock).Recover(context.Background(), h.id))
+	})
+}
+
 // TestRunRecordsBindingAndDispatchBeforeStart is AC-4b and AC-4h: the binding
 // and the worker boot are durable before the Start, and the Start carries it.
 func TestRunRecordsBindingAndDispatchBeforeStart(t *testing.T) {
