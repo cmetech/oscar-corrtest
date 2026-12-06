@@ -77,7 +77,18 @@ campaign. A `DIRTY` or `UNKNOWN` run keeps its reservation until
 touching the target (its plan does not compile or its OSCAR client cannot be
 built) ends `INTERRUPTED` with cleanup `NOT_REQUIRED` and frees its
 reservation. A `QUEUED` row left by a crash is marked `INTERRUPTED` at the next
-start and released the same way.
+start and released the same way. The transaction that records verified
+cleanup also deletes the reservation, so a finished `CLEAN` campaign or
+precheck leaves no row in `target_reservations`.
+
+To clear a reservation that looks stale, never delete the row by hand. First
+check its owner (`runs show <id>` or `campaign status <id>`). If the owner is
+unfinished or its cleanup is `DIRTY` or `UNKNOWN`, the target may still carry
+its rules, alerts or settings: run `cleanup retry <run>` or
+`campaign cleanup <campaign>`, and the reservation is released when cleanup
+verifies `CLEAN`. A row whose owner already shows `CLEAN` or `NOT_REQUIRED`
+(left by a release before OSC-507) is released at the next admission on that
+target.
 
 After a restart the service recovers unfinished campaigns. A campaign whose
 records show the worker lane may have been dispatched is torn down only after

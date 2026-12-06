@@ -322,6 +322,10 @@ func (d *Database) SetTerminalRunCleanup(ctx context.Context, id string, cleanup
 		_ = tx.Rollback()
 		return err
 	}
+	if err := releaseVerified(ctx, tx); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -408,6 +412,10 @@ func (d *Database) RecoverInterruptedRuns(ctx context.Context, at time.Time) (in
 			_ = tx.Rollback()
 			return 0, err
 		}
+	}
+	if err := releaseVerified(ctx, tx); err != nil {
+		_ = tx.Rollback()
+		return 0, err
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, fmt.Errorf("commit interrupted-run recovery: %w", err)

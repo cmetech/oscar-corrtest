@@ -197,6 +197,9 @@ func (d *Database) CompleteCampaign(ctx context.Context, id string, v domain.Ver
 			string(v), string(cleanup), comparable, nullableJSON(scorecard), nullableJSON(report), formatTime(at), id); err != nil {
 			return fmt.Errorf("complete campaign: %w", err)
 		}
+		if err := releaseVerified(ctx, tx); err != nil {
+			return err
+		}
 		detail, _ := json.Marshal(map[string]string{"from": string(current), "to": "COMPLETED", "verdict": string(v)})
 		return campaignEvent(ctx, tx, id, "campaign.transition", "info", "campaign completed", detail, at)
 	})
@@ -219,6 +222,9 @@ func (d *Database) SetCampaignCleanup(ctx context.Context, id string, cleanup do
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE campaigns SET cleanup_status=? WHERE id=?`, string(cleanup), id); err != nil {
 			return fmt.Errorf("update campaign cleanup: %w", err)
+		}
+		if err := releaseVerified(ctx, tx); err != nil {
+			return err
 		}
 		detail, _ := json.Marshal(map[string]string{"from": prior.String, "to": string(cleanup)})
 		return campaignEvent(ctx, tx, id, "campaign.cleanup", "info", summary, detail, at)
