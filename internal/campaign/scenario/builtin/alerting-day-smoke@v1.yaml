@@ -1,0 +1,83 @@
+# Built-in campaign scenario alerting-day-smoke@v1. Schema: docs/schema/campaign-scenario.schema.json
+apiVersion: corrtest.oscar/v1alpha1
+kind: CampaignScenario
+id: alerting-day-smoke
+version: v1
+custom: true
+seed: 20261113
+phases:
+  - name: preflight
+    start: -2m0s
+  - name: baseline
+    end: 2m0s
+  - name: correlation
+    start: 2m0s
+    end: 4m0s
+  - name: ticketing
+    start: 4m0s
+    end: 6m0s
+  - name: resend
+    start: 6m0s
+    end: 10m0s
+  - name: drain
+    start: 10m0s
+    end: 12m0s
+lanes:
+  baseline:
+    rate: 1
+    uniqueRatio: 0.9
+    poolSize: 100
+    instances: 50
+    severity:
+      critical: 0.05
+      major: 0.15
+      minor: 0.4
+      warning: 0.4
+    resolveAfter: 1m0s
+    ticketEveryNth: 100
+    ticketFrom: 4m0s
+    ticketTo: 8m0s
+  correlation:
+    setA:
+      - pattern: flood
+        level: builtin
+    ticketedPatterns:
+      - flood
+      - threshold
+  resend:
+    policies:
+      - key: R1
+        action: notification
+        mode: time
+        interval: 50s
+        maxResends: 2
+        cohort: 2
+        notifier: CAMPAIGN_SINK
+    redelivery: 2m10s
+    until: 9m48s
+  frontOffice:
+    users: 4
+    interval: 15s
+    jitter: 3s
+    searchEvery: 2m0s
+limits:
+  historyP95: 40s
+  drain: 15m0s
+  containerSlopeMiBPerHour: 512
+  frontOfficeP95: 5s
+  frontOfficeP99: 5s
+  correlationSuccess: 1
+  ticketSuccess: 1
+  resendSuccess: 1
+  regressionPct: 20
+  querySetVersion: q1
+precheck:
+  idleQueueDepth: 50
+  idleQueueAge: 30s
+  clockSkew: 250ms
+  targetDiskFreePct: 20
+  targetMemAvailPct: 25
+  runnerDiskFreeGiB: 10
+  metricsFreshness: 1m0s
+  restartWindow: 30m0s
+  historyRowsAdvisory: 5000000

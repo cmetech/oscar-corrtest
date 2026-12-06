@@ -1,0 +1,615 @@
+scenario alerting-day@v1 seed=20261113 hash=c37c420dcef4f6d3f5c72e77d3fca9536e1dbb711a7fe7819b8d696f4063a212
+worker events=48012 firings=25200 resolves=22812 tickets=563 digest=3bad84d22ea06e57b4a243fe0a61045acc9dd1e0681cd3dcdb504804bdc5e16e
+controller rate=0.3077 spike=0.3077
+corr item setA co_occurrence:builtin ticket=false alerts=4
+corr item setA flood:builtin ticket=false alerts=10
+corr item setA sequence:builtin ticket=false alerts=5
+corr item setA persistence:builtin ticket=false alerts=3
+corr item setA absence:builtin ticket=false alerts=9
+corr item setA parent_child:builtin ticket=false alerts=4
+corr item setA cross_source:builtin ticket=false alerts=5
+corr item setA threshold:builtin ticket=false alerts=6
+corr item setA flood:basic ticket=false alerts=10
+corr item setA flood:advanced ticket=false alerts=11
+corr item setA co_occurrence:basic ticket=false alerts=4
+corr item setA co_occurrence:advanced ticket=false alerts=6
+corr item setA sequence:basic ticket=false alerts=5
+corr item setA sequence:advanced ticket=false alerts=5
+corr item setA persistence:basic ticket=false alerts=3
+corr item setA persistence:advanced ticket=false alerts=3
+corr item setA absence:basic ticket=false alerts=9
+corr item setA absence:advanced ticket=false alerts=8
+corr item setA parent_child:basic ticket=false alerts=4
+corr item setA parent_child:advanced ticket=false alerts=4
+corr item setA cross_source:basic ticket=false alerts=5
+corr item setA cross_source:advanced ticket=false alerts=5
+corr item setA threshold:basic ticket=false alerts=6
+corr item setA threshold:advanced ticket=false alerts=7
+corr item setB co_occurrence:builtin ticket=false alerts=4
+corr item setB flood:builtin ticket=true alerts=10
+corr item setB sequence:builtin ticket=false alerts=5
+corr item setB persistence:builtin ticket=false alerts=3
+corr item setB absence:builtin ticket=false alerts=9
+corr item setB parent_child:builtin ticket=false alerts=4
+corr item setB cross_source:builtin ticket=false alerts=5
+corr item setB threshold:builtin ticket=true alerts=6
+1h0m0s correlation co_occurrence-basic alerts=4 doc=39f11d147e3d
+1h10m30s correlation threshold-basic alerts=6 doc=c1dbd0e73680
+1h12m0s correlation co_occurrence-basic alerts=4 doc=39f11d147e3d
+1h13m30s correlation flood-basic alerts=10 doc=0fe8a89fde6b
+1h15m0s correlation sequence-basic alerts=5 doc=d8c242e238bc
+1h16m30s correlation persistence-basic alerts=3 doc=1c5bc742d199
+1h18m0s correlation absence-basic alerts=9 doc=bd8a1cfb4683
+1h19m30s correlation parent_child-basic alerts=4 doc=7e0aea074e1f
+1h1m30s correlation flood-basic alerts=10 doc=0fe8a89fde6b
+1h21m0s correlation cross_source-basic alerts=5 doc=66f6455c9c77
+1h22m30s correlation threshold-basic alerts=6 doc=c1dbd0e73680
+1h24m0s correlation co_occurrence-basic alerts=4 doc=39f11d147e3d
+1h25m30s correlation flood-basic alerts=10 doc=0fe8a89fde6b
+1h27m0s correlation sequence-basic alerts=5 doc=d8c242e238bc
+1h28m30s correlation persistence-basic alerts=3 doc=1c5bc742d199
+1h30m0s correlation absence-basic alerts=9 doc=bd8a1cfb4683
+1h30m0s resend Campaign-trace-run-resend-either-1 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-either-10 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-either-2 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-either-3 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-either-4 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-either-5 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-either-6 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-either-7 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-either-8 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-either-9 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-occ-1 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-occ-10 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-occ-2 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-occ-3 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-occ-4 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-occ-5 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-occ-6 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-occ-7 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-occ-8 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-occ-9 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-ticket-1 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-ticket-10 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-ticket-2 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-ticket-3 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-ticket-4 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-ticket-5 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-ticket-6 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-ticket-7 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-ticket-8 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-ticket-9 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-time-1 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-time-10 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-time-2 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-time-3 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-time-4 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-time-5 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-time-6 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-time-7 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-time-8 startsAt=1h30m0s
+1h30m0s resend Campaign-trace-run-resend-time-9 startsAt=1h30m0s
+1h31m30s correlation parent_child-basic alerts=4 doc=7e0aea074e1f
+1h32m10s resend Campaign-trace-run-resend-either-1 startsAt=1h32m10s
+1h32m10s resend Campaign-trace-run-resend-either-10 startsAt=1h32m10s
+1h32m10s resend Campaign-trace-run-resend-either-2 startsAt=1h32m10s
+1h32m10s resend Campaign-trace-run-resend-either-3 startsAt=1h32m10s
+1h32m10s resend Campaign-trace-run-resend-either-4 startsAt=1h32m10s
+1h32m10s resend Campaign-trace-run-resend-either-5 startsAt=1h32m10s
+1h32m10s resend Campaign-trace-run-resend-either-6 startsAt=1h32m10s
+1h32m10s resend Campaign-trace-run-resend-either-7 startsAt=1h32m10s
+1h32m10s resend Campaign-trace-run-resend-either-8 startsAt=1h32m10s
+1h32m10s resend Campaign-trace-run-resend-either-9 startsAt=1h32m10s
+1h32m10s resend Campaign-trace-run-resend-occ-1 startsAt=1h32m10s
+1h32m10s resend Campaign-trace-run-resend-occ-10 startsAt=1h32m10s
+1h32m10s resend Campaign-trace-run-resend-occ-2 startsAt=1h32m10s
+1h32m10s resend Campaign-trace-run-resend-occ-3 startsAt=1h32m10s
+1h32m10s resend Campaign-trace-run-resend-occ-4 startsAt=1h32m10s
+1h32m10s resend Campaign-trace-run-resend-occ-5 startsAt=1h32m10s
+1h32m10s resend Campaign-trace-run-resend-occ-6 startsAt=1h32m10s
+1h32m10s resend Campaign-trace-run-resend-occ-7 startsAt=1h32m10s
+1h32m10s resend Campaign-trace-run-resend-occ-8 startsAt=1h32m10s
+1h32m10s resend Campaign-trace-run-resend-occ-9 startsAt=1h32m10s
+1h32m10s resend Campaign-trace-run-resend-ticket-1 startsAt=1h30m0s
+1h32m10s resend Campaign-trace-run-resend-ticket-10 startsAt=1h30m0s
+1h32m10s resend Campaign-trace-run-resend-ticket-2 startsAt=1h30m0s
+1h32m10s resend Campaign-trace-run-resend-ticket-3 startsAt=1h30m0s
+1h32m10s resend Campaign-trace-run-resend-ticket-4 startsAt=1h30m0s
+1h32m10s resend Campaign-trace-run-resend-ticket-5 startsAt=1h30m0s
+1h32m10s resend Campaign-trace-run-resend-ticket-6 startsAt=1h30m0s
+1h32m10s resend Campaign-trace-run-resend-ticket-7 startsAt=1h30m0s
+1h32m10s resend Campaign-trace-run-resend-ticket-8 startsAt=1h30m0s
+1h32m10s resend Campaign-trace-run-resend-ticket-9 startsAt=1h30m0s
+1h32m10s resend Campaign-trace-run-resend-time-1 startsAt=1h30m0s
+1h32m10s resend Campaign-trace-run-resend-time-10 startsAt=1h30m0s
+1h32m10s resend Campaign-trace-run-resend-time-2 startsAt=1h30m0s
+1h32m10s resend Campaign-trace-run-resend-time-3 startsAt=1h30m0s
+1h32m10s resend Campaign-trace-run-resend-time-4 startsAt=1h30m0s
+1h32m10s resend Campaign-trace-run-resend-time-5 startsAt=1h30m0s
+1h32m10s resend Campaign-trace-run-resend-time-6 startsAt=1h30m0s
+1h32m10s resend Campaign-trace-run-resend-time-7 startsAt=1h30m0s
+1h32m10s resend Campaign-trace-run-resend-time-8 startsAt=1h30m0s
+1h32m10s resend Campaign-trace-run-resend-time-9 startsAt=1h30m0s
+1h33m0s correlation cross_source-basic alerts=5 doc=66f6455c9c77
+1h34m20s resend Campaign-trace-run-resend-either-1 startsAt=1h34m20s
+1h34m20s resend Campaign-trace-run-resend-either-10 startsAt=1h34m20s
+1h34m20s resend Campaign-trace-run-resend-either-2 startsAt=1h34m20s
+1h34m20s resend Campaign-trace-run-resend-either-3 startsAt=1h34m20s
+1h34m20s resend Campaign-trace-run-resend-either-4 startsAt=1h34m20s
+1h34m20s resend Campaign-trace-run-resend-either-5 startsAt=1h34m20s
+1h34m20s resend Campaign-trace-run-resend-either-6 startsAt=1h34m20s
+1h34m20s resend Campaign-trace-run-resend-either-7 startsAt=1h34m20s
+1h34m20s resend Campaign-trace-run-resend-either-8 startsAt=1h34m20s
+1h34m20s resend Campaign-trace-run-resend-either-9 startsAt=1h34m20s
+1h34m20s resend Campaign-trace-run-resend-occ-1 startsAt=1h34m20s
+1h34m20s resend Campaign-trace-run-resend-occ-10 startsAt=1h34m20s
+1h34m20s resend Campaign-trace-run-resend-occ-2 startsAt=1h34m20s
+1h34m20s resend Campaign-trace-run-resend-occ-3 startsAt=1h34m20s
+1h34m20s resend Campaign-trace-run-resend-occ-4 startsAt=1h34m20s
+1h34m20s resend Campaign-trace-run-resend-occ-5 startsAt=1h34m20s
+1h34m20s resend Campaign-trace-run-resend-occ-6 startsAt=1h34m20s
+1h34m20s resend Campaign-trace-run-resend-occ-7 startsAt=1h34m20s
+1h34m20s resend Campaign-trace-run-resend-occ-8 startsAt=1h34m20s
+1h34m20s resend Campaign-trace-run-resend-occ-9 startsAt=1h34m20s
+1h34m20s resend Campaign-trace-run-resend-ticket-1 startsAt=1h30m0s
+1h34m20s resend Campaign-trace-run-resend-ticket-10 startsAt=1h30m0s
+1h34m20s resend Campaign-trace-run-resend-ticket-2 startsAt=1h30m0s
+1h34m20s resend Campaign-trace-run-resend-ticket-3 startsAt=1h30m0s
+1h34m20s resend Campaign-trace-run-resend-ticket-4 startsAt=1h30m0s
+1h34m20s resend Campaign-trace-run-resend-ticket-5 startsAt=1h30m0s
+1h34m20s resend Campaign-trace-run-resend-ticket-6 startsAt=1h30m0s
+1h34m20s resend Campaign-trace-run-resend-ticket-7 startsAt=1h30m0s
+1h34m20s resend Campaign-trace-run-resend-ticket-8 startsAt=1h30m0s
+1h34m20s resend Campaign-trace-run-resend-ticket-9 startsAt=1h30m0s
+1h34m20s resend Campaign-trace-run-resend-time-1 startsAt=1h30m0s
+1h34m20s resend Campaign-trace-run-resend-time-10 startsAt=1h30m0s
+1h34m20s resend Campaign-trace-run-resend-time-2 startsAt=1h30m0s
+1h34m20s resend Campaign-trace-run-resend-time-3 startsAt=1h30m0s
+1h34m20s resend Campaign-trace-run-resend-time-4 startsAt=1h30m0s
+1h34m20s resend Campaign-trace-run-resend-time-5 startsAt=1h30m0s
+1h34m20s resend Campaign-trace-run-resend-time-6 startsAt=1h30m0s
+1h34m20s resend Campaign-trace-run-resend-time-7 startsAt=1h30m0s
+1h34m20s resend Campaign-trace-run-resend-time-8 startsAt=1h30m0s
+1h34m20s resend Campaign-trace-run-resend-time-9 startsAt=1h30m0s
+1h34m30s correlation threshold-basic alerts=6 doc=c1dbd0e73680
+1h36m0s correlation co_occurrence-basic alerts=4 doc=39f11d147e3d
+1h36m30s resend Campaign-trace-run-resend-either-1 startsAt=1h36m30s
+1h36m30s resend Campaign-trace-run-resend-either-10 startsAt=1h36m30s
+1h36m30s resend Campaign-trace-run-resend-either-2 startsAt=1h36m30s
+1h36m30s resend Campaign-trace-run-resend-either-3 startsAt=1h36m30s
+1h36m30s resend Campaign-trace-run-resend-either-4 startsAt=1h36m30s
+1h36m30s resend Campaign-trace-run-resend-either-5 startsAt=1h36m30s
+1h36m30s resend Campaign-trace-run-resend-either-6 startsAt=1h36m30s
+1h36m30s resend Campaign-trace-run-resend-either-7 startsAt=1h36m30s
+1h36m30s resend Campaign-trace-run-resend-either-8 startsAt=1h36m30s
+1h36m30s resend Campaign-trace-run-resend-either-9 startsAt=1h36m30s
+1h36m30s resend Campaign-trace-run-resend-occ-1 startsAt=1h36m30s
+1h36m30s resend Campaign-trace-run-resend-occ-10 startsAt=1h36m30s
+1h36m30s resend Campaign-trace-run-resend-occ-2 startsAt=1h36m30s
+1h36m30s resend Campaign-trace-run-resend-occ-3 startsAt=1h36m30s
+1h36m30s resend Campaign-trace-run-resend-occ-4 startsAt=1h36m30s
+1h36m30s resend Campaign-trace-run-resend-occ-5 startsAt=1h36m30s
+1h36m30s resend Campaign-trace-run-resend-occ-6 startsAt=1h36m30s
+1h36m30s resend Campaign-trace-run-resend-occ-7 startsAt=1h36m30s
+1h36m30s resend Campaign-trace-run-resend-occ-8 startsAt=1h36m30s
+1h36m30s resend Campaign-trace-run-resend-occ-9 startsAt=1h36m30s
+1h36m30s resend Campaign-trace-run-resend-ticket-1 startsAt=1h30m0s
+1h36m30s resend Campaign-trace-run-resend-ticket-10 startsAt=1h30m0s
+1h36m30s resend Campaign-trace-run-resend-ticket-2 startsAt=1h30m0s
+1h36m30s resend Campaign-trace-run-resend-ticket-3 startsAt=1h30m0s
+1h36m30s resend Campaign-trace-run-resend-ticket-4 startsAt=1h30m0s
+1h36m30s resend Campaign-trace-run-resend-ticket-5 startsAt=1h30m0s
+1h36m30s resend Campaign-trace-run-resend-ticket-6 startsAt=1h30m0s
+1h36m30s resend Campaign-trace-run-resend-ticket-7 startsAt=1h30m0s
+1h36m30s resend Campaign-trace-run-resend-ticket-8 startsAt=1h30m0s
+1h36m30s resend Campaign-trace-run-resend-ticket-9 startsAt=1h30m0s
+1h36m30s resend Campaign-trace-run-resend-time-1 startsAt=1h30m0s
+1h36m30s resend Campaign-trace-run-resend-time-10 startsAt=1h30m0s
+1h36m30s resend Campaign-trace-run-resend-time-2 startsAt=1h30m0s
+1h36m30s resend Campaign-trace-run-resend-time-3 startsAt=1h30m0s
+1h36m30s resend Campaign-trace-run-resend-time-4 startsAt=1h30m0s
+1h36m30s resend Campaign-trace-run-resend-time-5 startsAt=1h30m0s
+1h36m30s resend Campaign-trace-run-resend-time-6 startsAt=1h30m0s
+1h36m30s resend Campaign-trace-run-resend-time-7 startsAt=1h30m0s
+1h36m30s resend Campaign-trace-run-resend-time-8 startsAt=1h30m0s
+1h36m30s resend Campaign-trace-run-resend-time-9 startsAt=1h30m0s
+1h37m30s correlation flood-basic alerts=10 doc=0fe8a89fde6b
+1h38m40s resend Campaign-trace-run-resend-either-1 startsAt=1h38m40s
+1h38m40s resend Campaign-trace-run-resend-either-10 startsAt=1h38m40s
+1h38m40s resend Campaign-trace-run-resend-either-2 startsAt=1h38m40s
+1h38m40s resend Campaign-trace-run-resend-either-3 startsAt=1h38m40s
+1h38m40s resend Campaign-trace-run-resend-either-4 startsAt=1h38m40s
+1h38m40s resend Campaign-trace-run-resend-either-5 startsAt=1h38m40s
+1h38m40s resend Campaign-trace-run-resend-either-6 startsAt=1h38m40s
+1h38m40s resend Campaign-trace-run-resend-either-7 startsAt=1h38m40s
+1h38m40s resend Campaign-trace-run-resend-either-8 startsAt=1h38m40s
+1h38m40s resend Campaign-trace-run-resend-either-9 startsAt=1h38m40s
+1h38m40s resend Campaign-trace-run-resend-occ-1 startsAt=1h38m40s
+1h38m40s resend Campaign-trace-run-resend-occ-10 startsAt=1h38m40s
+1h38m40s resend Campaign-trace-run-resend-occ-2 startsAt=1h38m40s
+1h38m40s resend Campaign-trace-run-resend-occ-3 startsAt=1h38m40s
+1h38m40s resend Campaign-trace-run-resend-occ-4 startsAt=1h38m40s
+1h38m40s resend Campaign-trace-run-resend-occ-5 startsAt=1h38m40s
+1h38m40s resend Campaign-trace-run-resend-occ-6 startsAt=1h38m40s
+1h38m40s resend Campaign-trace-run-resend-occ-7 startsAt=1h38m40s
+1h38m40s resend Campaign-trace-run-resend-occ-8 startsAt=1h38m40s
+1h38m40s resend Campaign-trace-run-resend-occ-9 startsAt=1h38m40s
+1h38m40s resend Campaign-trace-run-resend-ticket-1 startsAt=1h30m0s
+1h38m40s resend Campaign-trace-run-resend-ticket-10 startsAt=1h30m0s
+1h38m40s resend Campaign-trace-run-resend-ticket-2 startsAt=1h30m0s
+1h38m40s resend Campaign-trace-run-resend-ticket-3 startsAt=1h30m0s
+1h38m40s resend Campaign-trace-run-resend-ticket-4 startsAt=1h30m0s
+1h38m40s resend Campaign-trace-run-resend-ticket-5 startsAt=1h30m0s
+1h38m40s resend Campaign-trace-run-resend-ticket-6 startsAt=1h30m0s
+1h38m40s resend Campaign-trace-run-resend-ticket-7 startsAt=1h30m0s
+1h38m40s resend Campaign-trace-run-resend-ticket-8 startsAt=1h30m0s
+1h38m40s resend Campaign-trace-run-resend-ticket-9 startsAt=1h30m0s
+1h38m40s resend Campaign-trace-run-resend-time-1 startsAt=1h30m0s
+1h38m40s resend Campaign-trace-run-resend-time-10 startsAt=1h30m0s
+1h38m40s resend Campaign-trace-run-resend-time-2 startsAt=1h30m0s
+1h38m40s resend Campaign-trace-run-resend-time-3 startsAt=1h30m0s
+1h38m40s resend Campaign-trace-run-resend-time-4 startsAt=1h30m0s
+1h38m40s resend Campaign-trace-run-resend-time-5 startsAt=1h30m0s
+1h38m40s resend Campaign-trace-run-resend-time-6 startsAt=1h30m0s
+1h38m40s resend Campaign-trace-run-resend-time-7 startsAt=1h30m0s
+1h38m40s resend Campaign-trace-run-resend-time-8 startsAt=1h30m0s
+1h38m40s resend Campaign-trace-run-resend-time-9 startsAt=1h30m0s
+1h39m0s correlation sequence-basic alerts=5 doc=d8c242e238bc
+1h3m0s correlation sequence-basic alerts=5 doc=d8c242e238bc
+1h40m30s correlation persistence-basic alerts=3 doc=1c5bc742d199
+1h40m50s resend Campaign-trace-run-resend-either-1 startsAt=1h40m50s
+1h40m50s resend Campaign-trace-run-resend-either-10 startsAt=1h40m50s
+1h40m50s resend Campaign-trace-run-resend-either-2 startsAt=1h40m50s
+1h40m50s resend Campaign-trace-run-resend-either-3 startsAt=1h40m50s
+1h40m50s resend Campaign-trace-run-resend-either-4 startsAt=1h40m50s
+1h40m50s resend Campaign-trace-run-resend-either-5 startsAt=1h40m50s
+1h40m50s resend Campaign-trace-run-resend-either-6 startsAt=1h40m50s
+1h40m50s resend Campaign-trace-run-resend-either-7 startsAt=1h40m50s
+1h40m50s resend Campaign-trace-run-resend-either-8 startsAt=1h40m50s
+1h40m50s resend Campaign-trace-run-resend-either-9 startsAt=1h40m50s
+1h40m50s resend Campaign-trace-run-resend-occ-1 startsAt=1h40m50s
+1h40m50s resend Campaign-trace-run-resend-occ-10 startsAt=1h40m50s
+1h40m50s resend Campaign-trace-run-resend-occ-2 startsAt=1h40m50s
+1h40m50s resend Campaign-trace-run-resend-occ-3 startsAt=1h40m50s
+1h40m50s resend Campaign-trace-run-resend-occ-4 startsAt=1h40m50s
+1h40m50s resend Campaign-trace-run-resend-occ-5 startsAt=1h40m50s
+1h40m50s resend Campaign-trace-run-resend-occ-6 startsAt=1h40m50s
+1h40m50s resend Campaign-trace-run-resend-occ-7 startsAt=1h40m50s
+1h40m50s resend Campaign-trace-run-resend-occ-8 startsAt=1h40m50s
+1h40m50s resend Campaign-trace-run-resend-occ-9 startsAt=1h40m50s
+1h40m50s resend Campaign-trace-run-resend-ticket-1 startsAt=1h30m0s
+1h40m50s resend Campaign-trace-run-resend-ticket-10 startsAt=1h30m0s
+1h40m50s resend Campaign-trace-run-resend-ticket-2 startsAt=1h30m0s
+1h40m50s resend Campaign-trace-run-resend-ticket-3 startsAt=1h30m0s
+1h40m50s resend Campaign-trace-run-resend-ticket-4 startsAt=1h30m0s
+1h40m50s resend Campaign-trace-run-resend-ticket-5 startsAt=1h30m0s
+1h40m50s resend Campaign-trace-run-resend-ticket-6 startsAt=1h30m0s
+1h40m50s resend Campaign-trace-run-resend-ticket-7 startsAt=1h30m0s
+1h40m50s resend Campaign-trace-run-resend-ticket-8 startsAt=1h30m0s
+1h40m50s resend Campaign-trace-run-resend-ticket-9 startsAt=1h30m0s
+1h40m50s resend Campaign-trace-run-resend-time-1 startsAt=1h30m0s
+1h40m50s resend Campaign-trace-run-resend-time-10 startsAt=1h30m0s
+1h40m50s resend Campaign-trace-run-resend-time-2 startsAt=1h30m0s
+1h40m50s resend Campaign-trace-run-resend-time-3 startsAt=1h30m0s
+1h40m50s resend Campaign-trace-run-resend-time-4 startsAt=1h30m0s
+1h40m50s resend Campaign-trace-run-resend-time-5 startsAt=1h30m0s
+1h40m50s resend Campaign-trace-run-resend-time-6 startsAt=1h30m0s
+1h40m50s resend Campaign-trace-run-resend-time-7 startsAt=1h30m0s
+1h40m50s resend Campaign-trace-run-resend-time-8 startsAt=1h30m0s
+1h40m50s resend Campaign-trace-run-resend-time-9 startsAt=1h30m0s
+1h42m0s correlation absence-basic alerts=9 doc=bd8a1cfb4683
+1h43m0s resend Campaign-trace-run-resend-either-1 startsAt=1h43m0s
+1h43m0s resend Campaign-trace-run-resend-either-10 startsAt=1h43m0s
+1h43m0s resend Campaign-trace-run-resend-either-2 startsAt=1h43m0s
+1h43m0s resend Campaign-trace-run-resend-either-3 startsAt=1h43m0s
+1h43m0s resend Campaign-trace-run-resend-either-4 startsAt=1h43m0s
+1h43m0s resend Campaign-trace-run-resend-either-5 startsAt=1h43m0s
+1h43m0s resend Campaign-trace-run-resend-either-6 startsAt=1h43m0s
+1h43m0s resend Campaign-trace-run-resend-either-7 startsAt=1h43m0s
+1h43m0s resend Campaign-trace-run-resend-either-8 startsAt=1h43m0s
+1h43m0s resend Campaign-trace-run-resend-either-9 startsAt=1h43m0s
+1h43m0s resend Campaign-trace-run-resend-occ-1 startsAt=1h43m0s
+1h43m0s resend Campaign-trace-run-resend-occ-10 startsAt=1h43m0s
+1h43m0s resend Campaign-trace-run-resend-occ-2 startsAt=1h43m0s
+1h43m0s resend Campaign-trace-run-resend-occ-3 startsAt=1h43m0s
+1h43m0s resend Campaign-trace-run-resend-occ-4 startsAt=1h43m0s
+1h43m0s resend Campaign-trace-run-resend-occ-5 startsAt=1h43m0s
+1h43m0s resend Campaign-trace-run-resend-occ-6 startsAt=1h43m0s
+1h43m0s resend Campaign-trace-run-resend-occ-7 startsAt=1h43m0s
+1h43m0s resend Campaign-trace-run-resend-occ-8 startsAt=1h43m0s
+1h43m0s resend Campaign-trace-run-resend-occ-9 startsAt=1h43m0s
+1h43m0s resend Campaign-trace-run-resend-ticket-1 startsAt=1h30m0s
+1h43m0s resend Campaign-trace-run-resend-ticket-10 startsAt=1h30m0s
+1h43m0s resend Campaign-trace-run-resend-ticket-2 startsAt=1h30m0s
+1h43m0s resend Campaign-trace-run-resend-ticket-3 startsAt=1h30m0s
+1h43m0s resend Campaign-trace-run-resend-ticket-4 startsAt=1h30m0s
+1h43m0s resend Campaign-trace-run-resend-ticket-5 startsAt=1h30m0s
+1h43m0s resend Campaign-trace-run-resend-ticket-6 startsAt=1h30m0s
+1h43m0s resend Campaign-trace-run-resend-ticket-7 startsAt=1h30m0s
+1h43m0s resend Campaign-trace-run-resend-ticket-8 startsAt=1h30m0s
+1h43m0s resend Campaign-trace-run-resend-ticket-9 startsAt=1h30m0s
+1h43m0s resend Campaign-trace-run-resend-time-1 startsAt=1h30m0s
+1h43m0s resend Campaign-trace-run-resend-time-10 startsAt=1h30m0s
+1h43m0s resend Campaign-trace-run-resend-time-2 startsAt=1h30m0s
+1h43m0s resend Campaign-trace-run-resend-time-3 startsAt=1h30m0s
+1h43m0s resend Campaign-trace-run-resend-time-4 startsAt=1h30m0s
+1h43m0s resend Campaign-trace-run-resend-time-5 startsAt=1h30m0s
+1h43m0s resend Campaign-trace-run-resend-time-6 startsAt=1h30m0s
+1h43m0s resend Campaign-trace-run-resend-time-7 startsAt=1h30m0s
+1h43m0s resend Campaign-trace-run-resend-time-8 startsAt=1h30m0s
+1h43m0s resend Campaign-trace-run-resend-time-9 startsAt=1h30m0s
+1h43m30s correlation parent_child-basic alerts=4 doc=7e0aea074e1f
+1h45m0s correlation cross_source-basic alerts=5 doc=66f6455c9c77
+1h45m10s resend Campaign-trace-run-resend-either-1 startsAt=1h45m10s
+1h45m10s resend Campaign-trace-run-resend-either-10 startsAt=1h45m10s
+1h45m10s resend Campaign-trace-run-resend-either-2 startsAt=1h45m10s
+1h45m10s resend Campaign-trace-run-resend-either-3 startsAt=1h45m10s
+1h45m10s resend Campaign-trace-run-resend-either-4 startsAt=1h45m10s
+1h45m10s resend Campaign-trace-run-resend-either-5 startsAt=1h45m10s
+1h45m10s resend Campaign-trace-run-resend-either-6 startsAt=1h45m10s
+1h45m10s resend Campaign-trace-run-resend-either-7 startsAt=1h45m10s
+1h45m10s resend Campaign-trace-run-resend-either-8 startsAt=1h45m10s
+1h45m10s resend Campaign-trace-run-resend-either-9 startsAt=1h45m10s
+1h45m10s resend Campaign-trace-run-resend-occ-1 startsAt=1h45m10s
+1h45m10s resend Campaign-trace-run-resend-occ-10 startsAt=1h45m10s
+1h45m10s resend Campaign-trace-run-resend-occ-2 startsAt=1h45m10s
+1h45m10s resend Campaign-trace-run-resend-occ-3 startsAt=1h45m10s
+1h45m10s resend Campaign-trace-run-resend-occ-4 startsAt=1h45m10s
+1h45m10s resend Campaign-trace-run-resend-occ-5 startsAt=1h45m10s
+1h45m10s resend Campaign-trace-run-resend-occ-6 startsAt=1h45m10s
+1h45m10s resend Campaign-trace-run-resend-occ-7 startsAt=1h45m10s
+1h45m10s resend Campaign-trace-run-resend-occ-8 startsAt=1h45m10s
+1h45m10s resend Campaign-trace-run-resend-occ-9 startsAt=1h45m10s
+1h45m10s resend Campaign-trace-run-resend-ticket-1 startsAt=1h30m0s
+1h45m10s resend Campaign-trace-run-resend-ticket-10 startsAt=1h30m0s
+1h45m10s resend Campaign-trace-run-resend-ticket-2 startsAt=1h30m0s
+1h45m10s resend Campaign-trace-run-resend-ticket-3 startsAt=1h30m0s
+1h45m10s resend Campaign-trace-run-resend-ticket-4 startsAt=1h30m0s
+1h45m10s resend Campaign-trace-run-resend-ticket-5 startsAt=1h30m0s
+1h45m10s resend Campaign-trace-run-resend-ticket-6 startsAt=1h30m0s
+1h45m10s resend Campaign-trace-run-resend-ticket-7 startsAt=1h30m0s
+1h45m10s resend Campaign-trace-run-resend-ticket-8 startsAt=1h30m0s
+1h45m10s resend Campaign-trace-run-resend-ticket-9 startsAt=1h30m0s
+1h45m10s resend Campaign-trace-run-resend-time-1 startsAt=1h30m0s
+1h45m10s resend Campaign-trace-run-resend-time-10 startsAt=1h30m0s
+1h45m10s resend Campaign-trace-run-resend-time-2 startsAt=1h30m0s
+1h45m10s resend Campaign-trace-run-resend-time-3 startsAt=1h30m0s
+1h45m10s resend Campaign-trace-run-resend-time-4 startsAt=1h30m0s
+1h45m10s resend Campaign-trace-run-resend-time-5 startsAt=1h30m0s
+1h45m10s resend Campaign-trace-run-resend-time-6 startsAt=1h30m0s
+1h45m10s resend Campaign-trace-run-resend-time-7 startsAt=1h30m0s
+1h45m10s resend Campaign-trace-run-resend-time-8 startsAt=1h30m0s
+1h45m10s resend Campaign-trace-run-resend-time-9 startsAt=1h30m0s
+1h46m30s correlation threshold-basic alerts=6 doc=c1dbd0e73680
+1h47m20s resend Campaign-trace-run-resend-either-1 startsAt=1h47m20s
+1h47m20s resend Campaign-trace-run-resend-either-10 startsAt=1h47m20s
+1h47m20s resend Campaign-trace-run-resend-either-2 startsAt=1h47m20s
+1h47m20s resend Campaign-trace-run-resend-either-3 startsAt=1h47m20s
+1h47m20s resend Campaign-trace-run-resend-either-4 startsAt=1h47m20s
+1h47m20s resend Campaign-trace-run-resend-either-5 startsAt=1h47m20s
+1h47m20s resend Campaign-trace-run-resend-either-6 startsAt=1h47m20s
+1h47m20s resend Campaign-trace-run-resend-either-7 startsAt=1h47m20s
+1h47m20s resend Campaign-trace-run-resend-either-8 startsAt=1h47m20s
+1h47m20s resend Campaign-trace-run-resend-either-9 startsAt=1h47m20s
+1h47m20s resend Campaign-trace-run-resend-occ-1 startsAt=1h47m20s
+1h47m20s resend Campaign-trace-run-resend-occ-10 startsAt=1h47m20s
+1h47m20s resend Campaign-trace-run-resend-occ-2 startsAt=1h47m20s
+1h47m20s resend Campaign-trace-run-resend-occ-3 startsAt=1h47m20s
+1h47m20s resend Campaign-trace-run-resend-occ-4 startsAt=1h47m20s
+1h47m20s resend Campaign-trace-run-resend-occ-5 startsAt=1h47m20s
+1h47m20s resend Campaign-trace-run-resend-occ-6 startsAt=1h47m20s
+1h47m20s resend Campaign-trace-run-resend-occ-7 startsAt=1h47m20s
+1h47m20s resend Campaign-trace-run-resend-occ-8 startsAt=1h47m20s
+1h47m20s resend Campaign-trace-run-resend-occ-9 startsAt=1h47m20s
+1h47m20s resend Campaign-trace-run-resend-ticket-1 startsAt=1h30m0s
+1h47m20s resend Campaign-trace-run-resend-ticket-10 startsAt=1h30m0s
+1h47m20s resend Campaign-trace-run-resend-ticket-2 startsAt=1h30m0s
+1h47m20s resend Campaign-trace-run-resend-ticket-3 startsAt=1h30m0s
+1h47m20s resend Campaign-trace-run-resend-ticket-4 startsAt=1h30m0s
+1h47m20s resend Campaign-trace-run-resend-ticket-5 startsAt=1h30m0s
+1h47m20s resend Campaign-trace-run-resend-ticket-6 startsAt=1h30m0s
+1h47m20s resend Campaign-trace-run-resend-ticket-7 startsAt=1h30m0s
+1h47m20s resend Campaign-trace-run-resend-ticket-8 startsAt=1h30m0s
+1h47m20s resend Campaign-trace-run-resend-ticket-9 startsAt=1h30m0s
+1h47m20s resend Campaign-trace-run-resend-time-1 startsAt=1h30m0s
+1h47m20s resend Campaign-trace-run-resend-time-10 startsAt=1h30m0s
+1h47m20s resend Campaign-trace-run-resend-time-2 startsAt=1h30m0s
+1h47m20s resend Campaign-trace-run-resend-time-3 startsAt=1h30m0s
+1h47m20s resend Campaign-trace-run-resend-time-4 startsAt=1h30m0s
+1h47m20s resend Campaign-trace-run-resend-time-5 startsAt=1h30m0s
+1h47m20s resend Campaign-trace-run-resend-time-6 startsAt=1h30m0s
+1h47m20s resend Campaign-trace-run-resend-time-7 startsAt=1h30m0s
+1h47m20s resend Campaign-trace-run-resend-time-8 startsAt=1h30m0s
+1h47m20s resend Campaign-trace-run-resend-time-9 startsAt=1h30m0s
+1h48m0s correlation co_occurrence-basic alerts=4 doc=39f11d147e3d
+1h49m30s correlation flood-basic alerts=10 doc=0fe8a89fde6b
+1h49m30s resend Campaign-trace-run-resend-either-1 startsAt=1h49m30s
+1h49m30s resend Campaign-trace-run-resend-either-10 startsAt=1h49m30s
+1h49m30s resend Campaign-trace-run-resend-either-2 startsAt=1h49m30s
+1h49m30s resend Campaign-trace-run-resend-either-3 startsAt=1h49m30s
+1h49m30s resend Campaign-trace-run-resend-either-4 startsAt=1h49m30s
+1h49m30s resend Campaign-trace-run-resend-either-5 startsAt=1h49m30s
+1h49m30s resend Campaign-trace-run-resend-either-6 startsAt=1h49m30s
+1h49m30s resend Campaign-trace-run-resend-either-7 startsAt=1h49m30s
+1h49m30s resend Campaign-trace-run-resend-either-8 startsAt=1h49m30s
+1h49m30s resend Campaign-trace-run-resend-either-9 startsAt=1h49m30s
+1h49m30s resend Campaign-trace-run-resend-occ-1 startsAt=1h49m30s
+1h49m30s resend Campaign-trace-run-resend-occ-10 startsAt=1h49m30s
+1h49m30s resend Campaign-trace-run-resend-occ-2 startsAt=1h49m30s
+1h49m30s resend Campaign-trace-run-resend-occ-3 startsAt=1h49m30s
+1h49m30s resend Campaign-trace-run-resend-occ-4 startsAt=1h49m30s
+1h49m30s resend Campaign-trace-run-resend-occ-5 startsAt=1h49m30s
+1h49m30s resend Campaign-trace-run-resend-occ-6 startsAt=1h49m30s
+1h49m30s resend Campaign-trace-run-resend-occ-7 startsAt=1h49m30s
+1h49m30s resend Campaign-trace-run-resend-occ-8 startsAt=1h49m30s
+1h49m30s resend Campaign-trace-run-resend-occ-9 startsAt=1h49m30s
+1h49m30s resend Campaign-trace-run-resend-ticket-1 startsAt=1h30m0s
+1h49m30s resend Campaign-trace-run-resend-ticket-10 startsAt=1h30m0s
+1h49m30s resend Campaign-trace-run-resend-ticket-2 startsAt=1h30m0s
+1h49m30s resend Campaign-trace-run-resend-ticket-3 startsAt=1h30m0s
+1h49m30s resend Campaign-trace-run-resend-ticket-4 startsAt=1h30m0s
+1h49m30s resend Campaign-trace-run-resend-ticket-5 startsAt=1h30m0s
+1h49m30s resend Campaign-trace-run-resend-ticket-6 startsAt=1h30m0s
+1h49m30s resend Campaign-trace-run-resend-ticket-7 startsAt=1h30m0s
+1h49m30s resend Campaign-trace-run-resend-ticket-8 startsAt=1h30m0s
+1h49m30s resend Campaign-trace-run-resend-ticket-9 startsAt=1h30m0s
+1h49m30s resend Campaign-trace-run-resend-time-1 startsAt=1h30m0s
+1h49m30s resend Campaign-trace-run-resend-time-10 startsAt=1h30m0s
+1h49m30s resend Campaign-trace-run-resend-time-2 startsAt=1h30m0s
+1h49m30s resend Campaign-trace-run-resend-time-3 startsAt=1h30m0s
+1h49m30s resend Campaign-trace-run-resend-time-4 startsAt=1h30m0s
+1h49m30s resend Campaign-trace-run-resend-time-5 startsAt=1h30m0s
+1h49m30s resend Campaign-trace-run-resend-time-6 startsAt=1h30m0s
+1h49m30s resend Campaign-trace-run-resend-time-7 startsAt=1h30m0s
+1h49m30s resend Campaign-trace-run-resend-time-8 startsAt=1h30m0s
+1h49m30s resend Campaign-trace-run-resend-time-9 startsAt=1h30m0s
+1h4m30s correlation persistence-basic alerts=3 doc=1c5bc742d199
+1h51m0s correlation sequence-basic alerts=5 doc=d8c242e238bc
+1h51m40s resend Campaign-trace-run-resend-either-1 startsAt=1h51m40s
+1h51m40s resend Campaign-trace-run-resend-either-10 startsAt=1h51m40s
+1h51m40s resend Campaign-trace-run-resend-either-2 startsAt=1h51m40s
+1h51m40s resend Campaign-trace-run-resend-either-3 startsAt=1h51m40s
+1h51m40s resend Campaign-trace-run-resend-either-4 startsAt=1h51m40s
+1h51m40s resend Campaign-trace-run-resend-either-5 startsAt=1h51m40s
+1h51m40s resend Campaign-trace-run-resend-either-6 startsAt=1h51m40s
+1h51m40s resend Campaign-trace-run-resend-either-7 startsAt=1h51m40s
+1h51m40s resend Campaign-trace-run-resend-either-8 startsAt=1h51m40s
+1h51m40s resend Campaign-trace-run-resend-either-9 startsAt=1h51m40s
+1h51m40s resend Campaign-trace-run-resend-occ-1 startsAt=1h51m40s
+1h51m40s resend Campaign-trace-run-resend-occ-10 startsAt=1h51m40s
+1h51m40s resend Campaign-trace-run-resend-occ-2 startsAt=1h51m40s
+1h51m40s resend Campaign-trace-run-resend-occ-3 startsAt=1h51m40s
+1h51m40s resend Campaign-trace-run-resend-occ-4 startsAt=1h51m40s
+1h51m40s resend Campaign-trace-run-resend-occ-5 startsAt=1h51m40s
+1h51m40s resend Campaign-trace-run-resend-occ-6 startsAt=1h51m40s
+1h51m40s resend Campaign-trace-run-resend-occ-7 startsAt=1h51m40s
+1h51m40s resend Campaign-trace-run-resend-occ-8 startsAt=1h51m40s
+1h51m40s resend Campaign-trace-run-resend-occ-9 startsAt=1h51m40s
+1h51m40s resend Campaign-trace-run-resend-ticket-1 startsAt=1h30m0s
+1h51m40s resend Campaign-trace-run-resend-ticket-10 startsAt=1h30m0s
+1h51m40s resend Campaign-trace-run-resend-ticket-2 startsAt=1h30m0s
+1h51m40s resend Campaign-trace-run-resend-ticket-3 startsAt=1h30m0s
+1h51m40s resend Campaign-trace-run-resend-ticket-4 startsAt=1h30m0s
+1h51m40s resend Campaign-trace-run-resend-ticket-5 startsAt=1h30m0s
+1h51m40s resend Campaign-trace-run-resend-ticket-6 startsAt=1h30m0s
+1h51m40s resend Campaign-trace-run-resend-ticket-7 startsAt=1h30m0s
+1h51m40s resend Campaign-trace-run-resend-ticket-8 startsAt=1h30m0s
+1h51m40s resend Campaign-trace-run-resend-ticket-9 startsAt=1h30m0s
+1h51m40s resend Campaign-trace-run-resend-time-1 startsAt=1h30m0s
+1h51m40s resend Campaign-trace-run-resend-time-10 startsAt=1h30m0s
+1h51m40s resend Campaign-trace-run-resend-time-2 startsAt=1h30m0s
+1h51m40s resend Campaign-trace-run-resend-time-3 startsAt=1h30m0s
+1h51m40s resend Campaign-trace-run-resend-time-4 startsAt=1h30m0s
+1h51m40s resend Campaign-trace-run-resend-time-5 startsAt=1h30m0s
+1h51m40s resend Campaign-trace-run-resend-time-6 startsAt=1h30m0s
+1h51m40s resend Campaign-trace-run-resend-time-7 startsAt=1h30m0s
+1h51m40s resend Campaign-trace-run-resend-time-8 startsAt=1h30m0s
+1h51m40s resend Campaign-trace-run-resend-time-9 startsAt=1h30m0s
+1h52m30s correlation persistence-basic alerts=3 doc=1c5bc742d199
+1h53m50s resend Campaign-trace-run-resend-either-1 startsAt=1h53m50s
+1h53m50s resend Campaign-trace-run-resend-either-10 startsAt=1h53m50s
+1h53m50s resend Campaign-trace-run-resend-either-2 startsAt=1h53m50s
+1h53m50s resend Campaign-trace-run-resend-either-3 startsAt=1h53m50s
+1h53m50s resend Campaign-trace-run-resend-either-4 startsAt=1h53m50s
+1h53m50s resend Campaign-trace-run-resend-either-5 startsAt=1h53m50s
+1h53m50s resend Campaign-trace-run-resend-either-6 startsAt=1h53m50s
+1h53m50s resend Campaign-trace-run-resend-either-7 startsAt=1h53m50s
+1h53m50s resend Campaign-trace-run-resend-either-8 startsAt=1h53m50s
+1h53m50s resend Campaign-trace-run-resend-either-9 startsAt=1h53m50s
+1h53m50s resend Campaign-trace-run-resend-occ-1 startsAt=1h53m50s
+1h53m50s resend Campaign-trace-run-resend-occ-10 startsAt=1h53m50s
+1h53m50s resend Campaign-trace-run-resend-occ-2 startsAt=1h53m50s
+1h53m50s resend Campaign-trace-run-resend-occ-3 startsAt=1h53m50s
+1h53m50s resend Campaign-trace-run-resend-occ-4 startsAt=1h53m50s
+1h53m50s resend Campaign-trace-run-resend-occ-5 startsAt=1h53m50s
+1h53m50s resend Campaign-trace-run-resend-occ-6 startsAt=1h53m50s
+1h53m50s resend Campaign-trace-run-resend-occ-7 startsAt=1h53m50s
+1h53m50s resend Campaign-trace-run-resend-occ-8 startsAt=1h53m50s
+1h53m50s resend Campaign-trace-run-resend-occ-9 startsAt=1h53m50s
+1h53m50s resend Campaign-trace-run-resend-ticket-1 startsAt=1h30m0s
+1h53m50s resend Campaign-trace-run-resend-ticket-10 startsAt=1h30m0s
+1h53m50s resend Campaign-trace-run-resend-ticket-2 startsAt=1h30m0s
+1h53m50s resend Campaign-trace-run-resend-ticket-3 startsAt=1h30m0s
+1h53m50s resend Campaign-trace-run-resend-ticket-4 startsAt=1h30m0s
+1h53m50s resend Campaign-trace-run-resend-ticket-5 startsAt=1h30m0s
+1h53m50s resend Campaign-trace-run-resend-ticket-6 startsAt=1h30m0s
+1h53m50s resend Campaign-trace-run-resend-ticket-7 startsAt=1h30m0s
+1h53m50s resend Campaign-trace-run-resend-ticket-8 startsAt=1h30m0s
+1h53m50s resend Campaign-trace-run-resend-ticket-9 startsAt=1h30m0s
+1h53m50s resend Campaign-trace-run-resend-time-1 startsAt=1h30m0s
+1h53m50s resend Campaign-trace-run-resend-time-10 startsAt=1h30m0s
+1h53m50s resend Campaign-trace-run-resend-time-2 startsAt=1h30m0s
+1h53m50s resend Campaign-trace-run-resend-time-3 startsAt=1h30m0s
+1h53m50s resend Campaign-trace-run-resend-time-4 startsAt=1h30m0s
+1h53m50s resend Campaign-trace-run-resend-time-5 startsAt=1h30m0s
+1h53m50s resend Campaign-trace-run-resend-time-6 startsAt=1h30m0s
+1h53m50s resend Campaign-trace-run-resend-time-7 startsAt=1h30m0s
+1h53m50s resend Campaign-trace-run-resend-time-8 startsAt=1h30m0s
+1h53m50s resend Campaign-trace-run-resend-time-9 startsAt=1h30m0s
+1h54m0s correlation absence-basic alerts=9 doc=bd8a1cfb4683
+1h55m30s correlation parent_child-basic alerts=4 doc=7e0aea074e1f
+1h56m0s resend Campaign-trace-run-resend-either-1 startsAt=1h56m0s
+1h56m0s resend Campaign-trace-run-resend-either-10 startsAt=1h56m0s
+1h56m0s resend Campaign-trace-run-resend-either-2 startsAt=1h56m0s
+1h56m0s resend Campaign-trace-run-resend-either-3 startsAt=1h56m0s
+1h56m0s resend Campaign-trace-run-resend-either-4 startsAt=1h56m0s
+1h56m0s resend Campaign-trace-run-resend-either-5 startsAt=1h56m0s
+1h56m0s resend Campaign-trace-run-resend-either-6 startsAt=1h56m0s
+1h56m0s resend Campaign-trace-run-resend-either-7 startsAt=1h56m0s
+1h56m0s resend Campaign-trace-run-resend-either-8 startsAt=1h56m0s
+1h56m0s resend Campaign-trace-run-resend-either-9 startsAt=1h56m0s
+1h56m0s resend Campaign-trace-run-resend-occ-1 startsAt=1h56m0s
+1h56m0s resend Campaign-trace-run-resend-occ-10 startsAt=1h56m0s
+1h56m0s resend Campaign-trace-run-resend-occ-2 startsAt=1h56m0s
+1h56m0s resend Campaign-trace-run-resend-occ-3 startsAt=1h56m0s
+1h56m0s resend Campaign-trace-run-resend-occ-4 startsAt=1h56m0s
+1h56m0s resend Campaign-trace-run-resend-occ-5 startsAt=1h56m0s
+1h56m0s resend Campaign-trace-run-resend-occ-6 startsAt=1h56m0s
+1h56m0s resend Campaign-trace-run-resend-occ-7 startsAt=1h56m0s
+1h56m0s resend Campaign-trace-run-resend-occ-8 startsAt=1h56m0s
+1h56m0s resend Campaign-trace-run-resend-occ-9 startsAt=1h56m0s
+1h56m0s resend Campaign-trace-run-resend-ticket-1 startsAt=1h30m0s
+1h56m0s resend Campaign-trace-run-resend-ticket-10 startsAt=1h30m0s
+1h56m0s resend Campaign-trace-run-resend-ticket-2 startsAt=1h30m0s
+1h56m0s resend Campaign-trace-run-resend-ticket-3 startsAt=1h30m0s
+1h56m0s resend Campaign-trace-run-resend-ticket-4 startsAt=1h30m0s
+1h56m0s resend Campaign-trace-run-resend-ticket-5 startsAt=1h30m0s
+1h56m0s resend Campaign-trace-run-resend-ticket-6 startsAt=1h30m0s
+1h56m0s resend Campaign-trace-run-resend-ticket-7 startsAt=1h30m0s
+1h56m0s resend Campaign-trace-run-resend-ticket-8 startsAt=1h30m0s
+1h56m0s resend Campaign-trace-run-resend-ticket-9 startsAt=1h30m0s
+1h56m0s resend Campaign-trace-run-resend-time-1 startsAt=1h30m0s
+1h56m0s resend Campaign-trace-run-resend-time-10 startsAt=1h30m0s
+1h56m0s resend Campaign-trace-run-resend-time-2 startsAt=1h30m0s
+1h56m0s resend Campaign-trace-run-resend-time-3 startsAt=1h30m0s
+1h56m0s resend Campaign-trace-run-resend-time-4 startsAt=1h30m0s
+1h56m0s resend Campaign-trace-run-resend-time-5 startsAt=1h30m0s
+1h56m0s resend Campaign-trace-run-resend-time-6 startsAt=1h30m0s
+1h56m0s resend Campaign-trace-run-resend-time-7 startsAt=1h30m0s
+1h56m0s resend Campaign-trace-run-resend-time-8 startsAt=1h30m0s
+1h56m0s resend Campaign-trace-run-resend-time-9 startsAt=1h30m0s
+1h57m0s correlation cross_source-basic alerts=5 doc=66f6455c9c77
+1h58m30s correlation threshold-basic alerts=6 doc=c1dbd0e73680
+1h6m0s correlation absence-basic alerts=9 doc=bd8a1cfb4683
+1h7m30s correlation parent_child-basic alerts=4 doc=7e0aea074e1f
+1h9m0s correlation cross_source-basic alerts=5 doc=66f6455c9c77
+30m0s correlation co_occurrence-basic alerts=4 doc=39f11d147e3d
+31m30s correlation flood-basic alerts=10 doc=b3f720258313
+33m0s correlation sequence-basic alerts=5 doc=d8c242e238bc
+34m30s correlation persistence-basic alerts=3 doc=1c5bc742d199
+36m0s correlation absence-basic alerts=9 doc=bd8a1cfb4683
+37m30s correlation parent_child-basic alerts=4 doc=7e0aea074e1f
+39m0s correlation cross_source-basic alerts=5 doc=66f6455c9c77
+40m30s correlation threshold-basic alerts=6 doc=a1817e22bbf2
+42m0s correlation flood-basic alerts=10 doc=b3f720258313
+43m30s correlation flood-advanced alerts=11 doc=b09b1b99ad4d
+45m0s correlation co_occurrence-basic alerts=4 doc=39f11d147e3d
+46m30s correlation co_occurrence-advanced alerts=6 doc=05e53246046c
+48m0s correlation sequence-basic alerts=5 doc=d8c242e238bc
+49m30s correlation sequence-advanced alerts=5 doc=62652b97d912
+51m0s correlation persistence-basic alerts=3 doc=1c5bc742d199
+52m30s correlation persistence-advanced alerts=3 doc=aca0f0672920
+54m0s correlation absence-basic alerts=9 doc=bd8a1cfb4683
+55m30s correlation absence-advanced alerts=8 doc=d97ea30e058d
+57m0s correlation parent_child-basic alerts=4 doc=7e0aea074e1f
+58m30s correlation parent_child-advanced alerts=4 doc=31fb9b5aeda3

@@ -1,0 +1,742 @@
+{
+  "$defs": {
+    "baselineSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "burst": {
+          "$ref": "#/$defs/burstSpec"
+        },
+        "bursts": {
+          "items": {
+            "$ref": "#/$defs/burstSpec"
+          },
+          "type": "array"
+        },
+        "instances": {
+          "type": "integer"
+        },
+        "poolSize": {
+          "type": "integer"
+        },
+        "rate": {
+          "type": "number"
+        },
+        "resolveAfter": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "servers": {
+          "type": "integer"
+        },
+        "severity": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "type": "object"
+        },
+        "ticketEveryNth": {
+          "type": "integer"
+        },
+        "ticketFrom": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "ticketTo": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "uniqueRatio": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "breakerSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "burstConcurrency": {
+          "type": "integer"
+        },
+        "queueHigh": {
+          "type": "integer"
+        },
+        "queueLow": {
+          "type": "integer"
+        },
+        "resolveProbes": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "burstSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "for": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "rate": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "caseRef": {
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "enum": [
+            "builtin",
+            "basic",
+            "advanced"
+          ]
+        },
+        "pattern": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "correlationSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "cycle": {
+          "type": "boolean"
+        },
+        "parallel": {
+          "type": "integer"
+        },
+        "parentTickets": {
+          "type": "boolean"
+        },
+        "rate": {
+          "type": "number"
+        },
+        "servers": {
+          "type": "integer"
+        },
+        "setA": {
+          "items": {
+            "$ref": "#/$defs/caseRef"
+          },
+          "type": "array"
+        },
+        "setB": {
+          "items": {
+            "$ref": "#/$defs/caseRef"
+          },
+          "type": "array"
+        },
+        "spikeRate": {
+          "type": "number"
+        },
+        "ticketedPatterns": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "deadTargetSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "maxCopies": {
+          "type": "number"
+        },
+        "minQueueAge": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "escalationSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "targetSeverity": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "fingerprintSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "converge": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "every": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "repeats": {
+          "type": "integer"
+        },
+        "verify": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "frontOfficeSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "interval": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "jitter": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "searchEvery": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "sourceFilters": {
+          "type": "boolean"
+        },
+        "users": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "lanes": {
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "baseline": {
+          "$ref": "#/$defs/baselineSpec"
+        },
+        "breaker": {
+          "$ref": "#/$defs/breakerSpec"
+        },
+        "correlation": {
+          "$ref": "#/$defs/correlationSpec"
+        },
+        "deadTarget": {
+          "$ref": "#/$defs/deadTargetSpec"
+        },
+        "fingerprint": {
+          "$ref": "#/$defs/fingerprintSpec"
+        },
+        "frontOffice": {
+          "$ref": "#/$defs/frontOfficeSpec"
+        },
+        "maintenance": {
+          "$ref": "#/$defs/maintenanceSpec"
+        },
+        "nativeWorkload": {
+          "$ref": "#/$defs/nativeWorkloadSpec"
+        },
+        "pacing": {
+          "$ref": "#/$defs/pacing"
+        },
+        "receivers": {
+          "$ref": "#/$defs/receiversSpec"
+        },
+        "report": {
+          "$ref": "#/$defs/reportSpec"
+        },
+        "resend": {
+          "$ref": "#/$defs/resendLane"
+        },
+        "standing": {
+          "$ref": "#/$defs/standingSpec"
+        },
+        "tasks": {
+          "$ref": "#/$defs/taskExecSpec"
+        }
+      },
+      "type": "object"
+    },
+    "limits": {
+      "additionalProperties": false,
+      "properties": {
+        "containerSlopeMiBPerHour": {
+          "type": "number"
+        },
+        "correlationSuccess": {
+          "type": "number"
+        },
+        "drain": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "frontOfficeP95": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "frontOfficeP99": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "historyP95": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "homelabFailRise": {
+          "type": "number"
+        },
+        "querySetVersion": {
+          "type": "string"
+        },
+        "regressionPct": {
+          "type": "number"
+        },
+        "resendSuccess": {
+          "type": "number"
+        },
+        "taskP95": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "taskSuccess": {
+          "type": "number"
+        },
+        "ticketSuccess": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "maintenanceSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "every": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "for": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "lag": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "start": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "nativeWorkloadSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "cohorts": {
+          "items": {
+            "enum": [
+              "direct_no_policy",
+              "canonical_first_no_policy",
+              "canonical_repeat_no_policy"
+            ]
+          },
+          "type": "array"
+        },
+        "configuredPolicy": {
+          "type": "boolean"
+        },
+        "managedPolicy": {
+          "$ref": "#/$defs/policySpec"
+        },
+        "managedPriorities": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "type": "object"
+        },
+        "managedRate": {
+          "type": "number"
+        },
+        "managedRepeat": {
+          "$ref": "#/$defs/policySpec"
+        },
+        "managedSegment": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "managedShare": {
+          "type": "number"
+        },
+        "managedTL1": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "pacing": {
+      "additionalProperties": false,
+      "properties": {
+        "loadEnd": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "offeredRate": {
+          "type": "number"
+        },
+        "offeredSpikeRate": {
+          "type": "number"
+        },
+        "paced": {
+          "type": "boolean"
+        },
+        "smoothCorrelationOffers": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "phase": {
+      "additionalProperties": false,
+      "properties": {
+        "end": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "start": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "policySpec": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "notification",
+            "ticket"
+          ]
+        },
+        "cohort": {
+          "type": "integer"
+        },
+        "episode": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "escalation": {
+          "$ref": "#/$defs/escalationSpec"
+        },
+        "every": {
+          "type": "integer"
+        },
+        "fresh": {
+          "type": "boolean"
+        },
+        "interval": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        },
+        "maxResends": {
+          "type": "integer"
+        },
+        "mode": {
+          "enum": [
+            "time",
+            "occurrences",
+            "either"
+          ]
+        },
+        "notifier": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "precheckLimits": {
+      "additionalProperties": false,
+      "properties": {
+        "clockSkew": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "historyRowsAdvisory": {
+          "type": "integer"
+        },
+        "idleQueueAge": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "idleQueueDepth": {
+          "type": "integer"
+        },
+        "metricsFreshness": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "restartWindow": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "runnerDiskFreeGiB": {
+          "type": "number"
+        },
+        "targetDiskFreePct": {
+          "type": "number"
+        },
+        "targetMemAvailPct": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "receiversSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "bound": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "every": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "from": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "until": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "reportSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "items": {
+            "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "key": {
+          "type": "string"
+        },
+        "timeout": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "resendLane": {
+      "additionalProperties": false,
+      "properties": {
+        "policies": {
+          "items": {
+            "$ref": "#/$defs/policySpec"
+          },
+          "type": "array"
+        },
+        "redelivery": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "until": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "standingSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "concurrency": {
+          "type": "integer"
+        },
+        "instances": {
+          "type": "integer"
+        },
+        "interval": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "size": {
+          "type": "integer"
+        },
+        "until": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "step": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "type"
+      ],
+      "type": "object"
+    },
+    "taskExecSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "burst": {
+          "type": "integer"
+        },
+        "burstEvery": {
+          "type": "integer"
+        },
+        "every": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        },
+        "job": {
+          "type": "string"
+        },
+        "timeout": {
+          "pattern": "^(0|[-+]?([0-9]*(\\.[0-9]*)?(ns|us|µs|ms|s|m|h))+)$",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$id": "https://github.com/cmetech/oscar-corrtest/docs/schema/campaign-scenario.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "anyOf": [
+    {
+      "required": [
+        "lanes"
+      ]
+    },
+    {
+      "required": [
+        "setup"
+      ]
+    },
+    {
+      "required": [
+        "checks"
+      ]
+    },
+    {
+      "required": [
+        "teardown"
+      ]
+    }
+  ],
+  "description": "Generated from the Go File type. Durations are Go duration strings. The decoder also checks semantics: a scenario needs lanes or steps, unique phase names, a drain phase, phases that end after they start, resolvable correlation references and unique resend keys.",
+  "properties": {
+    "apiVersion": {
+      "enum": [
+        "corrtest.oscar/v1alpha1"
+      ]
+    },
+    "checks": {
+      "items": {
+        "$ref": "#/$defs/step"
+      },
+      "type": "array"
+    },
+    "custom": {
+      "type": "boolean"
+    },
+    "id": {
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "CampaignScenario"
+      ]
+    },
+    "lanes": {
+      "$ref": "#/$defs/lanes"
+    },
+    "limits": {
+      "$ref": "#/$defs/limits"
+    },
+    "phases": {
+      "items": {
+        "$ref": "#/$defs/phase"
+      },
+      "type": "array"
+    },
+    "precheck": {
+      "$ref": "#/$defs/precheckLimits"
+    },
+    "seed": {
+      "type": "integer"
+    },
+    "setup": {
+      "items": {
+        "$ref": "#/$defs/step"
+      },
+      "type": "array"
+    },
+    "teardown": {
+      "items": {
+        "$ref": "#/$defs/step"
+      },
+      "type": "array"
+    },
+    "version": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "apiVersion",
+    "kind",
+    "id",
+    "version",
+    "phases"
+  ],
+  "title": "CorrTest Campaign Scenario",
+  "type": "object"
+}

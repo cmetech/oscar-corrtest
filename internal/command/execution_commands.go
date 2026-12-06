@@ -10,10 +10,12 @@ import (
 	"os"
 	"strings"
 
+	campaign "github.com/cmetech/oscar-corrtest/internal/campaign/scenario"
 	"github.com/cmetech/oscar-corrtest/internal/compiler"
 	"github.com/cmetech/oscar-corrtest/internal/config"
 	"github.com/cmetech/oscar-corrtest/internal/domain"
 	"github.com/cmetech/oscar-corrtest/internal/scenario"
+	"gopkg.in/yaml.v3"
 )
 
 const pipelineModeValues = "publication_disabled, phase_a_audit_only, phase_b_dispatch, or unknown"
@@ -154,13 +156,16 @@ func (a *App) runScenarioValidate(args []string) int {
 		return 2
 	}
 	// #nosec G304 -- the command intentionally validates an operator-selected scenario file.
-	file, err := os.Open(path)
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		fmt.Fprintf(a.stderr, "scenario validate: %v\n", err)
 		return 3
 	}
-	defer file.Close()
-	document, err := scenario.Decode(file)
+	var head struct{ Kind string }
+	if yaml.Unmarshal(raw, &head) == nil && head.Kind == campaign.FileKind {
+		return a.validateCampaignFile(raw, *output)
+	}
+	document, err := scenario.Decode(bytes.NewReader(raw))
 	if err != nil {
 		fmt.Fprintf(a.stderr, "scenario validate: %v\n", err)
 		return 3
@@ -174,6 +179,25 @@ func (a *App) runScenarioValidate(args []string) int {
 		return a.writeJSON(result)
 	}
 	fmt.Fprintf(a.stdout, "Valid scenario: %s (%s)\n", document.Name, document.Pattern)
+	return 0
+}
+
+// validateCampaignFile validates a campaign scenario file (OSC-490).
+func (a *App) validateCampaignFile(raw []byte, output string) int {
+	f, err := campaign.DecodeFile(bytes.NewReader(raw))
+	if err != nil {
+		fmt.Fprintf(a.stderr, "scenario validate: %v\n", err)
+		return 3
+	}
+	if output == "json" {
+		return a.writeJSON(struct {
+			Valid   bool   `json:"valid"`
+			Kind    string `json:"kind"`
+			ID      string `json:"id"`
+			Version string `json:"version"`
+		}{true, f.Kind, f.ID, f.Version})
+	}
+	fmt.Fprintf(a.stdout, "Valid campaign scenario: %s@%s\n", f.ID, f.Version)
 	return 0
 }
 

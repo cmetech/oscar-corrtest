@@ -1,0 +1,56 @@
+# Built-in campaign scenario delivery-retry@v1. Schema: docs/schema/campaign-scenario.schema.json
+apiVersion: corrtest.oscar/v1alpha1
+kind: CampaignScenario
+id: delivery-retry
+version: v1
+custom: true
+seed: 20261113
+phases:
+  - name: preflight
+    start: -2m0s
+  - name: baseline
+    end: 8m0s
+  - name: drain
+    start: 8m0s
+    end: 23m0s
+lanes:
+  baseline:
+    rate: 8
+    uniqueRatio: 0.9
+    poolSize: 100
+    instances: 50
+    severity:
+      critical: 0.05
+      major: 0.15
+      minor: 0.4
+      warning: 0.4
+    resolveAfter: 2m0s
+  resend:
+    redelivery: 2m10s
+  frontOffice:
+    users: 4
+    interval: 15s
+    jitter: 3s
+    searchEvery: 2m0s
+  deadTarget:
+    name: CAMPAIGN_DEAD
+    url: https://load.home.arpa:9/dead
+    maxCopies: 1.2
+    minQueueAge: 1m40s
+limits:
+  historyP95: 30m0s
+  drain: 15m0s
+  containerSlopeMiBPerHour: 1e+06
+  frontOfficeP95: 1m0s
+  frontOfficeP99: 2m0s
+  querySetVersion: q2
+precheck:
+  idleQueueDepth: 50
+  idleQueueAge: 30s
+  clockSkew: 250ms
+  targetDiskFreePct: 20
+  targetMemAvailPct: 25
+  runnerDiskFreeGiB: 10
+  metricsFreshness: 1m0s
+  restartWindow: 30m0s
+  historyRowsAdvisory: 5000000

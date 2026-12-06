@@ -1,0 +1,190 @@
+scenario alerting-day-3ps-smoke@v2 seed=20261113 hash=34f8dc339d1110448c1074753e5a0ab4c2adf2dccc834942f0ec93c7acdff041
+worker events=4467 firings=2249 resolves=2218 tickets=20 digest=6f2a95fe10404f3f2bc5642ac6c305279a46893322911933061f04726ec9a0fd
+controller rate=0.3308 spike=0.5308
+corr item setA flood:builtin ticket=false alerts=10
+corr item setB threshold:builtin ticket=true alerts=6
+task request at=1m0s runs=1
+task request at=2m0s runs=1
+task request at=3m0s runs=1
+task request at=4m0s runs=1
+task request at=5m0s runs=3
+task request at=6m0s runs=1
+task request at=7m0s runs=1
+maintenance window 8m0s-11m0s
+fingerprint round devices corrtest-fp-merge-1 corrtest-fp-split-1
+10m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=10m0s
+10m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=10m0s
+10m12.5s native native-escalate firing Campaign-trace-run-native-escalate-2-e2 startsAt=8m2.5s
+10m12s resend CORRTEST_FINGERPRINT_POLICY startsAt=10m0s
+10m15s resend Campaign-trace-run-maint-control-14 startsAt=10m15s
+10m15s resend Campaign-trace-run-maint-inside-14 startsAt=10m15s
+10m18s resend CORRTEST_FINGERPRINT_POLICY startsAt=10m0s
+10m24s resend CORRTEST_FINGERPRINT_POLICY startsAt=10m0s
+10m45s resend Campaign-trace-run-resend-time-1 startsAt=1m0s
+10m55s history read
+10m5s resend Campaign-trace-run-maint-control-13 startsAt=10m5s
+10m5s resend Campaign-trace-run-maint-inside-13 startsAt=10m5s
+10m6s resend CORRTEST_FINGERPRINT_POLICY startsAt=10m0s
+11m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=11m0s
+11m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=11m0s
+11m12s resend CORRTEST_FINGERPRINT_POLICY startsAt=11m0s
+11m15s maintenance status
+11m15s resend Campaign-trace-run-maint-after-2 startsAt=11m15s
+11m17.5s native native-escalate resolve Campaign-trace-run-native-escalate-1-e2 startsAt=7m30s
+11m17.5s native native-escalate resolve Campaign-trace-run-native-escalate-2-e2 startsAt=8m2.5s
+11m17.5s resend Campaign-trace-run-resend-time-2 startsAt=1m0s
+11m18s resend CORRTEST_FINGERPRINT_POLICY startsAt=11m0s
+11m24s resend CORRTEST_FINGERPRINT_POLICY startsAt=11m0s
+11m25s resend Campaign-trace-run-maint-after-3 startsAt=11m25s
+11m35s resend Campaign-trace-run-maint-after-4 startsAt=11m35s
+11m45s resend Campaign-trace-run-maint-after-5 startsAt=11m45s
+11m55s history read
+11m55s history read
+11m55s resend Campaign-trace-run-maint-after-6 startsAt=11m55s
+11m5s resend Campaign-trace-run-maint-after-1 startsAt=11m5s
+11m6s resend CORRTEST_FINGERPRINT_POLICY startsAt=11m0s
+12m15s history read
+12m25s history read
+12m35s history read
+12m45s history read
+12m55s history read
+12m5s history read
+13m15s history read
+13m25s history read
+13m35s history read
+13m45s history read
+13m55s history read
+13m5s history read
+1m0s correlation flood-basic alerts=10 doc=b3f720258313
+1m0s fingerprint enable
+1m0s fingerprint preflight
+1m0s native native-escalate firing Campaign-trace-run-native-escalate-1-e1 startsAt=1m0s
+1m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=1m0s
+1m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=1m0s
+1m0s task run monitor:check_connection:homelab
+1m12s resend CORRTEST_FINGERPRINT_POLICY startsAt=1m0s
+1m18s resend CORRTEST_FINGERPRINT_POLICY startsAt=1m0s
+1m24s resend CORRTEST_FINGERPRINT_POLICY startsAt=1m0s
+1m32.5s native native-escalate firing Campaign-trace-run-native-escalate-2-e1 startsAt=1m32.5s
+1m55s history read
+1m6s resend CORRTEST_FINGERPRINT_POLICY startsAt=1m0s
+2m0s correlation threshold-basic alerts=6 doc=ca31c84a8bf3
+2m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=2m0s
+2m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=2m0s
+2m0s task run monitor:check_connection:homelab
+2m12s resend CORRTEST_FINGERPRINT_POLICY startsAt=2m0s
+2m18s resend CORRTEST_FINGERPRINT_POLICY startsAt=2m0s
+2m24s resend CORRTEST_FINGERPRINT_POLICY startsAt=2m0s
+2m25s correlation threshold-basic alerts=6 doc=ca31c84a8bf3
+2m37.5s resend Campaign-trace-run-resend-time-2 startsAt=1m0s
+2m55s history read
+2m5s resend Campaign-trace-run-resend-time-1 startsAt=1m0s
+2m6s resend CORRTEST_FINGERPRINT_POLICY startsAt=2m0s
+3m0s correlation flood-basic alerts=10 doc=b3f720258313
+3m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=3m0s
+3m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=3m0s
+3m0s task run monitor:check_connection:homelab
+3m10s native native-escalate firing Campaign-trace-run-native-escalate-1-e1 startsAt=1m0s
+3m12s resend CORRTEST_FINGERPRINT_POLICY startsAt=3m0s
+3m18s resend CORRTEST_FINGERPRINT_POLICY startsAt=3m0s
+3m24s resend CORRTEST_FINGERPRINT_POLICY startsAt=3m0s
+3m42.5s native native-escalate firing Campaign-trace-run-native-escalate-2-e1 startsAt=1m32.5s
+3m55s history read
+3m6s resend CORRTEST_FINGERPRINT_POLICY startsAt=3m0s
+4m0s correlation flood-basic alerts=10 doc=b3f720258313
+4m0s report run core-alarm-history-dump
+4m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=4m0s
+4m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=4m0s
+4m0s task run monitor:check_connection:homelab
+4m12s resend CORRTEST_FINGERPRINT_POLICY startsAt=4m0s
+4m15s resend Campaign-trace-run-resend-time-1 startsAt=1m0s
+4m18s resend CORRTEST_FINGERPRINT_POLICY startsAt=4m0s
+4m23s correlation threshold-basic alerts=6 doc=ca31c84a8bf3
+4m24s resend CORRTEST_FINGERPRINT_POLICY startsAt=4m0s
+4m36s correlation threshold-basic alerts=6 doc=ca31c84a8bf3
+4m47.5s resend Campaign-trace-run-resend-time-2 startsAt=1m0s
+4m55s history read
+4m6s resend CORRTEST_FINGERPRINT_POLICY startsAt=4m0s
+5m0s correlation flood-basic alerts=10 doc=b3f720258313
+5m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=5m0s
+5m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=5m0s
+5m0s task run monitor:check_connection:homelab
+5m0s task run monitor:check_connection:homelab
+5m0s task run monitor:check_connection:homelab
+5m12s resend CORRTEST_FINGERPRINT_POLICY startsAt=5m0s
+5m18s resend CORRTEST_FINGERPRINT_POLICY startsAt=5m0s
+5m20s native native-escalate firing Campaign-trace-run-native-escalate-1-e1 startsAt=1m0s
+5m24s resend CORRTEST_FINGERPRINT_POLICY startsAt=5m0s
+5m52.5s native native-escalate firing Campaign-trace-run-native-escalate-2-e1 startsAt=1m32.5s
+5m55s history read
+5m6s resend CORRTEST_FINGERPRINT_POLICY startsAt=5m0s
+6m0s correlation flood-basic alerts=10 doc=b3f720258313
+6m0s maintenance enable 8m0s-11m0s
+6m0s maintenance status
+6m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=6m0s
+6m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=6m0s
+6m0s task run monitor:check_connection:homelab
+6m12s resend CORRTEST_FINGERPRINT_POLICY startsAt=6m0s
+6m18s resend CORRTEST_FINGERPRINT_POLICY startsAt=6m0s
+6m24s resend CORRTEST_FINGERPRINT_POLICY startsAt=6m0s
+6m25s resend Campaign-trace-run-resend-time-1 startsAt=1m0s
+6m55s history read
+6m57.5s resend Campaign-trace-run-resend-time-2 startsAt=1m0s
+6m6s resend CORRTEST_FINGERPRINT_POLICY startsAt=6m0s
+7m0s correlation threshold-basic alerts=6 doc=ca31c84a8bf3
+7m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=7m0s
+7m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=7m0s
+7m0s task run monitor:check_connection:homelab
+7m12s resend CORRTEST_FINGERPRINT_POLICY startsAt=7m0s
+7m13s correlation flood-basic alerts=10 doc=b3f720258313
+7m18s resend CORRTEST_FINGERPRINT_POLICY startsAt=7m0s
+7m24s resend CORRTEST_FINGERPRINT_POLICY startsAt=7m0s
+7m30s native native-escalate firing Campaign-trace-run-native-escalate-1-e2 startsAt=7m30s
+7m30s native native-escalate resolve Campaign-trace-run-native-escalate-1-e1 startsAt=1m0s
+7m36s correlation threshold-basic alerts=6 doc=ca31c84a8bf3
+7m55s history read
+7m6s resend CORRTEST_FINGERPRINT_POLICY startsAt=7m0s
+8m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=8m0s
+8m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=8m0s
+8m12s resend CORRTEST_FINGERPRINT_POLICY startsAt=8m0s
+8m15s maintenance status
+8m15s resend Campaign-trace-run-maint-control-2 startsAt=8m15s
+8m15s resend Campaign-trace-run-maint-inside-2 startsAt=8m15s
+8m18s resend CORRTEST_FINGERPRINT_POLICY startsAt=8m0s
+8m2.5s native native-escalate firing Campaign-trace-run-native-escalate-2-e2 startsAt=8m2.5s
+8m2.5s native native-escalate resolve Campaign-trace-run-native-escalate-2-e1 startsAt=1m32.5s
+8m24s resend CORRTEST_FINGERPRINT_POLICY startsAt=8m0s
+8m25s resend Campaign-trace-run-maint-control-3 startsAt=8m25s
+8m25s resend Campaign-trace-run-maint-inside-3 startsAt=8m25s
+8m35s resend Campaign-trace-run-maint-control-4 startsAt=8m35s
+8m35s resend Campaign-trace-run-maint-inside-4 startsAt=8m35s
+8m35s resend Campaign-trace-run-resend-time-1 startsAt=1m0s
+8m45s resend Campaign-trace-run-maint-control-5 startsAt=8m45s
+8m45s resend Campaign-trace-run-maint-inside-5 startsAt=8m45s
+8m55s history read
+8m55s resend Campaign-trace-run-maint-control-6 startsAt=8m55s
+8m55s resend Campaign-trace-run-maint-inside-6 startsAt=8m55s
+8m5s resend Campaign-trace-run-maint-control-1 startsAt=8m5s
+8m5s resend Campaign-trace-run-maint-inside-1 startsAt=8m5s
+8m6s resend CORRTEST_FINGERPRINT_POLICY startsAt=8m0s
+9m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=9m0s
+9m0s resend CORRTEST_FINGERPRINT_POLICY startsAt=9m0s
+9m12s resend CORRTEST_FINGERPRINT_POLICY startsAt=9m0s
+9m15s resend Campaign-trace-run-maint-control-8 startsAt=9m15s
+9m15s resend Campaign-trace-run-maint-inside-8 startsAt=9m15s
+9m18s resend CORRTEST_FINGERPRINT_POLICY startsAt=9m0s
+9m24s resend CORRTEST_FINGERPRINT_POLICY startsAt=9m0s
+9m25s resend Campaign-trace-run-maint-control-9 startsAt=9m25s
+9m25s resend Campaign-trace-run-maint-inside-9 startsAt=9m25s
+9m35s resend Campaign-trace-run-maint-control-10 startsAt=9m35s
+9m35s resend Campaign-trace-run-maint-inside-10 startsAt=9m35s
+9m40s native native-escalate firing Campaign-trace-run-native-escalate-1-e2 startsAt=7m30s
+9m45s resend Campaign-trace-run-maint-control-11 startsAt=9m45s
+9m45s resend Campaign-trace-run-maint-inside-11 startsAt=9m45s
+9m55s history read
+9m55s resend Campaign-trace-run-maint-control-12 startsAt=9m55s
+9m55s resend Campaign-trace-run-maint-inside-12 startsAt=9m55s
+9m5s resend Campaign-trace-run-maint-control-7 startsAt=9m5s
+9m5s resend Campaign-trace-run-maint-inside-7 startsAt=9m5s
+9m6s resend CORRTEST_FINGERPRINT_POLICY startsAt=9m0s
+9m7.5s resend Campaign-trace-run-resend-time-2 startsAt=1m0s
