@@ -4,6 +4,7 @@ stages:
   - release
 
 default:
+  interruptible: true
   image: golang:1.27.4-bookworm@sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea
 
 variables:
@@ -19,15 +20,145 @@ cache:
     - .cache/go-build/
     - .cache/go-mod/
 
-verify:
+# Split release gate (OSC-509). On main and v* tags every job runs, which
+# together equal `make release-gate`; on other branches a job runs only when
+# its paths differ from main. scripts/gitlab_ci_contract_test.go keeps the
+# split jobs covering every release-gate leaf with runtime run once.
+.go-paths: &go-paths
+  - cmd/**/*
+  - internal/**/*
+  - scripts/**/*
+  - docs/**/*
+  - packaging/**/*
+  - scenarios/**/*
+  - test-packs/**/*
+  - "*.md"
+  - Containerfile
+  - go.mod
+  - go.sum
+  - Makefile
+  - .gitlab-ci.yml
+
+# internal/runtime and everything it imports or reads.
+.runtime-paths: &runtime-paths
+  - internal/runtime/**/*
+  - internal/applog/**/*
+  - internal/artifact/**/*
+  - internal/authoring/**/*
+  - internal/campaign/**/*
+  - internal/compiler/**/*
+  - internal/config/**/*
+  - internal/domain/**/*
+  - internal/envfile/**/*
+  - internal/evidence/**/*
+  - internal/history/**/*
+  - internal/notify/**/*
+  - internal/operations/**/*
+  - internal/oscar/**/*
+  - internal/persistence/**/*
+  - internal/platformpaths/**/*
+  - internal/report/**/*
+  - internal/runner/**/*
+  - internal/scenario/**/*
+  - internal/service/**/*
+  - internal/snmpload/**/*
+  - internal/testpack/**/*
+  - internal/version/**/*
+  - scenarios/**/*
+  - test-packs/**/*
+  - go.mod
+  - go.sum
+  - Makefile
+  - .gitlab-ci.yml
+
+.packaging-paths: &packaging-paths
+  - cmd/**/*
+  - internal/version/**/*
+  - internal/releasearchive/**/*
+  - scripts/**/*
+  - packaging/**/*
+  - docs/**/*
+  - scenarios/**/*
+  - test-packs/**/*
+  - "*.md"
+  - Containerfile
+  - go.mod
+  - go.sum
+  - Makefile
+  - .gitlab-ci.yml
+
+.go-rules: &go-rules
+  - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  - if: $CI_COMMIT_TAG =~ /^v/
+  - changes:
+      paths: *go-paths
+      compare_to: refs/heads/main
+
+.runtime-rules: &runtime-rules
+  - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  - if: $CI_COMMIT_TAG =~ /^v/
+  - changes:
+      paths: *runtime-paths
+      compare_to: refs/heads/main
+
+.packaging-rules: &packaging-rules
+  - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  - if: $CI_COMMIT_TAG =~ /^v/
+  - changes:
+      paths: *packaging-paths
+      compare_to: refs/heads/main
+
+# Cheap static checks run on every pipeline.
+lint:
   stage: verify
-  # Serial runtime gates retain their assertions; allow the complete release suite.
-  timeout: 120m
+  timeout: 30m
+  script:
+    - make tools
+    - make fmt-check mod-check vet security operator-experience-layout container-check build
+
+unit:
+  stage: verify
+  timeout: 30m
+  parallel: 2
+  script:
+    - make test-others SHARD_INDEX=$CI_NODE_INDEX SHARD_TOTAL=$CI_NODE_TOTAL
+  rules: *go-rules
+
+race:
+  stage: verify
+  timeout: 45m
+  parallel: 3
+  script:
+    - make test-race-others SHARD_INDEX=$CI_NODE_INDEX SHARD_TOTAL=$CI_NODE_TOTAL
+  rules: *go-rules
+
+runtime:
+  stage: verify
+  timeout: 45m
   variables:
     # Only the paced fake happy-path database; persistence tests remain on disk.
     CORRTEST_PACED_TEST_TMPDIR: /dev/shm
   script:
-    - make clean release-gate
+    - make test-runtime
+  rules: *runtime-rules
+
+runtime-race:
+  stage: verify
+  timeout: 45m
+  variables:
+    CORRTEST_PACED_TEST_TMPDIR: /dev/shm
+  script:
+    - make test-race-runtime
+  rules: *runtime-rules
+
+packaging:
+  stage: verify
+  timeout: 60m
+  script:
+    - make standalone-check installer-posix-check release-script-check
+    - make clean package checksums package-content-check
+    - make reproducible-check
+  rules: *packaging-rules
   artifacts:
     name: oscar-corrtest-verified-$CI_COMMIT_SHA
     expire_in: 14 days
@@ -40,8 +171,9 @@ verify:
 package:
   stage: package
   needs:
-    - job: verify
+    - job: packaging
       artifacts: true
+  rules: *packaging-rules
   script:
     - ./scripts/check-package.sh dist "$(git describe --tags --always --dirty --match='v[0-9]*' 2>/dev/null || echo 0.0.0-dev)"
     - cd dist && sha256sum -c SHA256SUMS

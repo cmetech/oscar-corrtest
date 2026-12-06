@@ -81,10 +81,14 @@ do
   fi
 done
 
-grep -q 'make clean release-gate' .gitlab-ci.yml || {
-  printf '%s\n' 'GitLab verify job does not run the clean release gate' >&2
-  exit 1
-}
+# GitLab splits the release gate into jobs; scripts/gitlab_ci_contract_test.go
+# proves the split covers every leaf. Spot-check the slowest leaves here.
+for gate in test-race-runtime test-race-others installer-posix-check reproducible-check; do
+  grep -q "make .*$gate" .gitlab-ci.yml || {
+    printf 'GitLab pipeline omits release-gate leaf %s\n' "$gate" >&2
+    exit 1
+  }
+done
 grep -q 'COPY --from=build --chown=65532:65532 /var/lib/oscar-corrtest /var/lib/oscar-corrtest' Containerfile || {
   printf '%s\n' 'scratch image does not contain an owned writable state directory' >&2
   exit 1

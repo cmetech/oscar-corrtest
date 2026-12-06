@@ -35,7 +35,7 @@ No Python, Node, Docker, frontend toolchain, OSCAR source checkout, or CGO is re
 | `standalone-check` | Build and test from `git archive` with isolated caches and no parent source dependency |
 | `ci-core` | Run formatting, module, vet, security, test, race, and host-build gates |
 | `ci` | Install tools, run core and standalone gates, package, and checksum sequentially |
-| `release-gate` | Run CI plus every plan gate, archive-content checks, and package reproducibility |
+| `release-gate` | Run CI (which already covers every plan gate's packages), the release contract, archive-content checks, and package reproducibility |
 | `live-qualification` | Explicitly opt in to all-eight-pattern testing against a disposable Phase-B OSCAR target; never runs from offline CI |
 | `clean` | Remove generated files beneath `bin/` and `dist/` |
 
@@ -138,7 +138,11 @@ local build or packaging command is required.
 
 Before creating the first real semantic tag on either remote, confirm GitHub release permissions and branch protection, then confirm the GitLab `CI_JOB_TOKEN` can upload package-registry assets and create release links. Local workflow validation cannot prove those remote settings.
 
-Both publish-capable workflows run `make clean release-gate`; GitLab packaging
-consumes the verified job's archives instead of rebuilding through a weaker
-lane. The live qualification target is intentionally absent from both workflow
+GitHub runs `make clean release-gate`. GitLab splits the same leaves into
+parallel `lint`, `unit`, `race`, `runtime`, `runtime-race` and `packaging` jobs:
+on `main` and `v*` tags every job runs; on other branches a job runs only when
+its paths differ from `main`, and a newer push cancels the older pipeline.
+`scripts/gitlab_ci_contract_test.go` keeps the split equal to the release gate.
+GitLab `package` consumes the `packaging` job's archives instead of rebuilding
+through a weaker lane. The live qualification target is intentionally absent from both workflow
 graphs.
