@@ -129,6 +129,7 @@ func (r *run) scoreRun(ctx context.Context, end time.Time, incidents []targetops
 	if r.s.NativeWorkload != nil {
 		r.nativeScore(ctx, &card, in, end, report)
 	}
+	r.monitorScore(&card, report)
 	r.mu.Lock()
 	missing, stopped, open, corrT, normalEnd := append([]string{}, r.missing...), r.stopped, r.openIncidents, r.corrTickets, r.normalEnd
 	r.mu.Unlock()

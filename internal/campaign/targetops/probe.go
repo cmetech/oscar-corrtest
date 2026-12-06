@@ -21,7 +21,10 @@ type ProbeResult struct {
 	Flags            map[string]*string `json:"flags"`
 	OverridesSHA256  *string            `json:"overrides_sha256"`
 	AlertHistory     *ProbeHistory      `json:"alert_history"`
-	Errors           map[string]string  `json:"errors"`
+	// ContainerStats and CeleryQueues are the OSC-484 monitor sections; an older probe omits them.
+	ContainerStats []ProbeStat       `json:"container_stats"`
+	CeleryQueues   map[string]int64  `json:"celery_queues"`
+	Errors         map[string]string `json:"errors"`
 }
 
 type ProbeImage struct {
@@ -36,6 +39,14 @@ type ProbeContainer struct {
 	RestartCount int    `json:"restart_count"`
 	OOMKilled    bool   `json:"oom_killed"`
 	StartedAt    string `json:"started_at"`
+}
+
+// ProbeStat is one docker stats --no-stream row.
+type ProbeStat struct {
+	Name     string  `json:"name"`
+	CPUPct   float64 `json:"cpu_pct"`
+	MemBytes float64 `json:"mem_bytes"`
+	MemPct   float64 `json:"mem_pct"`
 }
 
 type ProbeHistory struct {

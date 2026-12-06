@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/cmetech/oscar-corrtest/internal/campaign/monitor"
 	"math"
 	"reflect"
 	"strings"
@@ -348,6 +349,8 @@ type Scenario struct {
 	Maintenance *MaintenanceSpec `json:"maintenance,omitempty"`
 	// Receivers is the receivers lane facet; nil runs no lane.
 	Receivers *ReceiversSpec `json:"receivers,omitempty"`
+	// Monitors overrides the target's monitor defaults (OSC-484); nil keeps them.
+	Monitors *monitor.Spec `json:"monitors,omitempty"`
 }
 
 // TransportDedupWindow is OSCAR's JetStream duplicate window for ordinary alerts

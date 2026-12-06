@@ -2,6 +2,7 @@ package score
 
 import (
 	"fmt"
+	"github.com/cmetech/oscar-corrtest/internal/campaign/monitor"
 	"math"
 	"sort"
 	"strings"
@@ -137,6 +138,7 @@ type Scorecard struct {
 	Maintenance                  *MaintenanceStats  `json:",omitempty"` // OSC-189 maintenance-mode lane
 	SourceFilters                *SourceFilterStats `json:",omitempty"` // OSC-207 Source / Source IP filters
 	Receivers                    *ReceiverStats     `json:",omitempty"` // OSC-207 receivers lane
+	Monitors                     *monitor.Result    `json:",omitempty"` // OSC-484 target monitors
 	SkippedLanes                 []string           `json:",omitempty"` // lanes switched off by run option: never a pass
 	Verdict                      domain.Verdict
 	EvidenceIncomplete           bool `json:",omitempty"`

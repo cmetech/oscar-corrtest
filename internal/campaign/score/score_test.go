@@ -3,6 +3,7 @@ package score
 import (
 	"errors"
 	"fmt"
+	"github.com/cmetech/oscar-corrtest/internal/campaign/monitor"
 	"strings"
 	"testing"
 	"time"
@@ -510,6 +511,15 @@ func TestConfiguredComparisonRequiresSavedShareAndSameObserver(t *testing.T) {
 		t.Fatal("mixed observer")
 	}
 	cand.Scorecard.ObserverConfig = ref.Scorecard.ObserverConfig
+	ref.Scorecard.Monitors = &monitor.Result{LimitsKey: "a"}
+	cand.Scorecard.Monitors = &monitor.Result{LimitsKey: "b"}
+	if _, err = CompareCompatible([]IdentifiedScorecard{ref}, []IdentifiedScorecard{cand}, s.Hash(), ConfiguredPolicy); err == nil {
+		t.Fatal("different effective monitor limits compared (OSC-484 AC-6)")
+	}
+	cand.Scorecard.Monitors.LimitsKey = "a"
+	if _, err = CompareCompatible([]IdentifiedScorecard{ref}, []IdentifiedScorecard{cand}, s.Hash(), ConfiguredPolicy); err != nil {
+		t.Fatal(err)
+	}
 	cand.Scenario = scenario.AlertingDayV3()
 	if _, err = CompareCompatible([]IdentifiedScorecard{ref}, []IdentifiedScorecard{cand}, s.Hash(), ConfiguredPolicy); err == nil {
 		t.Fatal("forged effective workload hash")

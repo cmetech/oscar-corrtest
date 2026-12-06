@@ -15,6 +15,7 @@ import (
 
 	"github.com/cmetech/oscar-corrtest/internal/campaign/frontoffice"
 	"github.com/cmetech/oscar-corrtest/internal/campaign/lane"
+	"github.com/cmetech/oscar-corrtest/internal/campaign/monitor"
 	"github.com/cmetech/oscar-corrtest/internal/campaign/precheck"
 	"github.com/cmetech/oscar-corrtest/internal/campaign/resend"
 	"github.com/cmetech/oscar-corrtest/internal/campaign/scenario"
@@ -139,6 +140,8 @@ type Deps struct {
 	Sink         Sink
 	Metrics      Metrics
 	Probe        func(ctx context.Context) (targetops.ProbeResult, error)
+	// MonitorDefaults are the target's monitor limits (OSC-484); a scenario may override them.
+	MonitorDefaults *monitor.Spec
 	// Precheck runs the C10 checks (precheck.Run with the real adapter).
 	Precheck func(ctx context.Context, s scenario.Scenario) []precheck.Result
 	// TaskRuns reads the homelab pack's task runs in [start, end) from the
@@ -253,6 +256,7 @@ type run struct {
 	maint score.MaintenanceStats // OSC-189 maintenance-mode lane
 	rx    score.ReceiverStats    // OSC-207 receivers lane
 	foSrc []score.SourceSample   // OSC-207 source filter answers
+	mon   []monitor.Sample       // OSC-484 monitor samples, in time order
 }
 
 type policyState struct {
@@ -585,8 +589,9 @@ func (r *run) execute(ctx context.Context) error {
 	go func() { defer close(r.foDone); defer stopFO(); r.frontOffice(foCtx) }()
 
 	var bg sync.WaitGroup
-	bg.Add(2)
+	bg.Add(3)
 	go func() { defer bg.Done(); r.heartbeats(phaseCtx) }()
+	go func() { defer bg.Done(); r.monitors(phaseCtx) }()
 	go func() { defer bg.Done(); r.guards(phaseCtx, func() { stopPhases(); stopFO() }) }()
 
 	var work sync.WaitGroup
